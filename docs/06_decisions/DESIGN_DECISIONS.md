@@ -1,9 +1,9 @@
 # CaDS — Design Decisions
 
 - **Document ID:** DOC-DEC-001
-- **Version:** 0.2
+- **Version:** 0.3
 - **Status:** Active decision log
-- **Last updated:** 2026-11-13
+- **Last updated:** 2026-11-23
 
 This log distinguishes confirmed direction from proposals and unresolved questions. An idea is not a commitment until recorded as accepted. Dates indicate when the decision was recorded in the design process.
 
@@ -42,6 +42,7 @@ This log distinguishes confirmed direction from proposals and unresolved questio
 | DEC-029 | Dedicated animal-welfare organisations and their operational management are deferred to a possible future expansion/DLC | Accepted scope decision | Protects base-game focus and production scope |
 | DEC-030 | The base game retains the veterinary clinic role required by the Nine Lives recovery concept; institutional rescue/shelter/adoption management is not a base-game requirement | Accepted scope boundary | Preserves core recovery logic without importing the larger institutional ecosystem |
 | DEC-031 | Repository begins public and may be made private later by the owner | Accepted current setup | Records the initial repository decision |
+| DEC-032 | All cats share one stylised "floof" body: the round, short-legged, flat-faced proportions of the Persian concept (`references/concept-arts/cads-cat-convepts-2.webp`). Breeds and individuals vary through fluff volume, face, ear, tail and coat, not through lean vs. stocky skeletons | Accepted direction | Gives every cat the target storybook look and lets one base mesh and rig serve the whole population; supersedes the semi-realistic African wildcat sheets as the proportion baseline |
 
 ## 2. Confirmed direction requiring detailed design
 
