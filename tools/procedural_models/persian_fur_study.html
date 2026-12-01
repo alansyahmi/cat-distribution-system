@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Persian Fur Study · Layered Coat</title>
+<style>
+  :root { --paper: #f6efdf; --ink: #4a3c36; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #status { position: fixed; left: 12px; bottom: 10px; opacity: .8; }
+  #views { position: fixed; left: 12px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #views button { font: inherit; padding: 4px 9px; border: 1px solid #0003; border-radius: 6px; background: #fffb; cursor: pointer; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.19.2/dist/lil-gui.esm.min.js"
+} }
+</script>
+</head>
+<body>
+<div id="views"></div>
+<div id="status">loading…</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import GUI from 'lil-gui';
+import { buildPersianCat, DEFAULTS, MORPHS, COLOUR_DEFAULTS, MUZZLE_PRESETS } from './persian_cat_fur_study.js';
+
+const status = (t) => (document.getElementById('status').textContent = t);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf6efdf);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.01, 20);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.19, -0.04);
+
+scene.add(new THREE.HemisphereLight(0xfff8ee, 0xb9ad9c, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(0.6, 1.2, 0.9);
+scene.add(sun);
+
+// Soft contact shadow (viewer only, not exported)
+let shadow;
+{
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(90,75,60,.38)'); r.addColorStop(1, 'rgba(90,75,60,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.55),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.001, -0.03);
+  scene.add(shadow);
+}
+
+// Storybook look for the preview: 4-step toon shading plus a screen-space
+// silhouette/depth/light-weighted ink pass matching the concept illustrations.
+// The exported .glb keeps plain materials; Godot gets its own toon/outline shader.
+const gradient = new THREE.DataTexture(new Uint8Array([178, 178, 178, 255, 208, 208, 208, 255, 234, 234, 234, 255, 255, 255, 255, 255]), 4, 1);
+gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+gradient.needsUpdate = true;
+
+const toonCache = new Map();
+function toon(m) {
+  if (m.isMeshBasicMaterial) return m;
+  if (!toonCache.has(m)) toonCache.set(m, new THREE.MeshToonMaterial({ color: m.color, map: m.map, vertexColors: m.vertexColors, gradientMap: gradient }));
+  return toonCache.get(m);
+}
+
+function silhouetteGroupOf(name) {
+  if (/^Ear_[LR]_Inner$/.test(name)) return 0; // keep the textured pinna inset free of a hard ink outline
+  if (/^(Mouth|Philtrum|Toes_.*|Whisker_.*|Eye_.*_(Ring|Glint)|Nose_Nostrils|Muzzle_WhiskerSpots|Claws_.*|PawPad_.*)$/.test(name)) {
+    return 0;
+  }
+  if (name === 'Tail' || name === 'Tail_Locks') return 2;
+  if (name.startsWith('Ear_L')) return 3;
+  if (name.startsWith('Ear_R')) return 4;
+  if (name.endsWith('_FL')) return 5;
+  if (name.endsWith('_FR')) return 6;
+  if (name.endsWith('_BL')) return 7;
+  if (name.endsWith('_BR')) return 8;
+  if (name === 'Nose') return 9;
+  if (name === 'Eye_L_Ball') return 10;
+  if (name === 'Eye_R_Ball') return 11;
+  return 1;
+}
+
+const sunDir = sun.position.clone().normalize();
+const maskMatCache = new Map();
+function maskMaterialFor(groupId) {
+  if (!groupId) return null;
+  if (!maskMatCache.has(groupId)) {
+    maskMatCache.set(groupId, new THREE.ShaderMaterial({
+      uniforms: {
+        uGroupId: { value: groupId / 16 },
+        uSunDir: { value: sunDir },
+      },
+      vertexShader: /* glsl */`
+        varying vec3 vWorldNormal;
+        varying vec3 vViewNormal;
+        void main() {
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vViewNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uGroupId;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldNormal;
+        varying vec3 vViewNormal;
+        void main() {
+          float lightW = clamp(dot(normalize(vWorldNormal), normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+          float facingW = clamp(normalize(vViewNormal).z * 0.5 + 0.5, 0.0, 1.0);
+          gl_FragColor = vec4(uGroupId, lightW, facingW, 1.0);
+        }
+      `,
+    }));
+  }
+  return maskMatCache.get(groupId);
+}
+
+function previewOf(model) {
+  const view = model.clone(true);
+  view.traverse((o) => {
+    if (!o.isMesh) return;
+    const tMat = toon(o.material);
+    o.material = tMat;
+    o.userData.toonMat = tMat;
+    o.userData.maskMat = maskMaterialFor(silhouetteGroupOf(o.name));
+  });
+  return view;
+}
+
+const params = {
+  ...DEFAULTS,
+  outline: true,
+  outlineWidth: 1.35,
+  outlineOpacity: 0.92,
+  interiorCreases: 0.65,
+};
+let model, preview;
+function rebuild() {
+  const t0 = performance.now();
+  if (preview) scene.remove(preview);
+  model = buildPersianCat(params);
+  preview = previewOf(model);
+  scene.add(preview);
+  let tris = 0;
+  model.traverse((o) => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  const box = new THREE.Box3().setFromObject(model);
+  const size = box.getSize(new THREE.Vector3());
+  status(`${Math.round(tris).toLocaleString()} tris · ${(size.x * 100).toFixed(1)} × ${(size.y * 100).toFixed(1)} × ${(size.z * 100).toFixed(1)} cm (w×h×l) · built in ${Math.round(performance.now() - t0)} ms`);
+}
+
+// Two-pass offscreen render targets + storybook ink composite pass
+function rtSize() {
+  const dpr = renderer.getPixelRatio();
+  return [Math.max(1, Math.floor(innerWidth * dpr)), Math.max(1, Math.floor(innerHeight * dpr))];
+}
+const [initW, initH] = rtSize();
+const depthTex = new THREE.DepthTexture(initW, initH, THREE.UnsignedIntType);
+const sceneRT = new THREE.WebGLRenderTarget(initW, initH, {
+  type: THREE.HalfFloatType,
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter,
+  depthBuffer: true,
+  depthTexture: depthTex,
+  samples: 0,
+});
+const maskRT = new THREE.WebGLRenderTarget(initW, initH, {
+  minFilter: THREE.NearestFilter,
+  magFilter: THREE.NearestFilter,
+  depthBuffer: true,
+  samples: 0,
+});
+
+const outlinePostMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tScene: { value: sceneRT.texture },
+    tDepth: { value: depthTex },
+    tMask: { value: maskRT.texture },
+    uResolution: { value: new THREE.Vector2(initW, initH) },
+    uDpr: { value: renderer.getPixelRatio() },
+    uNear: { value: camera.near },
+    uFar: { value: camera.far },
+    uOutlineWidth: { value: params.outlineWidth },
+    uOutlineOpacity: { value: params.outlineOpacity },
+    uInteriorCreases: { value: params.interiorCreases },
+    uInkColor: { value: new THREE.Color(0x42352f) },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = vec4(position.xy, 0.0, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */`
+    #include <packing>
+    uniform sampler2D tScene;
+    uniform sampler2D tDepth;
+    uniform sampler2D tMask;
+    uniform vec2 uResolution;
+    uniform float uDpr;
+    uniform float uNear;
+    uniform float uFar;
+    uniform float uOutlineWidth;
+    uniform float uOutlineOpacity;
+    uniform float uInteriorCreases;
+    uniform vec3 uInkColor;
+    varying vec2 vUv;
+
+    float groupId(vec4 m) {
+      return m.a < 0.5 ? 0.0 : floor(m.r * 16.0 + 0.5);
+    }
+    float viewDist(vec2 uv) {
+      return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar);
+    }
+    void main() {
+      vec4 sceneCol = texture2D(tScene, vUv);
+      vec4 cMask = texture2D(tMask, vUv);
+      float cId = groupId(cMask);
+      float cDist = viewDist(vUv);
+
+      // Subtle hand-inked pressure variation + heavier strokes on shadowed undersides
+      vec2 sc = gl_FragCoord.xy / max(1.0, uDpr);
+      float wobble = 1.0 + 0.14 * sin(sc.x * 0.055 + cos(sc.y * 0.043) * 1.3) * cos(sc.y * 0.061);
+      float lightW = cId > 0.5 ? cMask.g : 0.45;
+      float weightScale = mix(1.35, 0.72, smoothstep(0.15, 0.9, lightW));
+      float pxRadius = uOutlineWidth * uDpr * wobble * weightScale;
+      vec2 texel = pxRadius / uResolution;
+
+      vec2 dirs[8];
+      dirs[0] = vec2(1.0, 0.0);
+      dirs[1] = vec2(-1.0, 0.0);
+      dirs[2] = vec2(0.0, 1.0);
+      dirs[3] = vec2(0.0, -1.0);
+      dirs[4] = vec2(0.7071, 0.7071);
+      dirs[5] = vec2(-0.7071, 0.7071);
+      dirs[6] = vec2(0.7071, -0.7071);
+      dirs[7] = vec2(-0.7071, -0.7071);
+
+      float outerCov = 0.0;
+      float partCov = 0.0;
+      float creaseCov = 0.0;
+      float fgLightSum = cId > 0.5 ? cMask.g : 0.0;
+      float fgCount = cId > 0.5 ? 1.0 : 0.0;
+
+      for (int r = 0; r < 2; r++) {
+        float ringScale = r == 0 ? 0.55 : 1.0;
+        float tapWeight = r == 0 ? 1.0 : 0.65;
+        vec2 stepUv = texel * ringScale;
+        for (int i = 0; i < 8; i++) {
+          vec2 uv = clamp(vUv + dirs[i] * stepUv, vec2(0.0), vec2(1.0));
+          vec4 nMask = texture2D(tMask, uv);
+          float nId = groupId(nMask);
+          if (nId > 0.5) {
+            fgLightSum += nMask.g;
+            fgCount += 1.0;
+          }
+          // 1. Outer silhouette edge (straddling foreground/background)
+          if ((cId > 0.5 && nId < 0.5) || (cId < 0.5 && nId > 0.5)) {
+            outerCov += tapWeight;
+          } else if (cId > 0.5 && nId > 0.5) {
+            float nDist = viewDist(uv);
+            // 2. Anatomical part boundary (drawn primarily at the occluding edge)
+            if (abs(nId - cId) > 0.5) {
+              if (nDist <= cDist + 0.004) {
+                partCov += tapWeight;
+              }
+            } else {
+              // 3. Soft interior overhang crease (e.g., head over ruff, curled tail overlap)
+              float dJump = cDist - nDist;
+              if (dJump > 0.028) {
+                creaseCov += tapWeight * smoothstep(0.028, 0.065, dJump);
+              }
+            }
+          }
+        }
+      }
+
+      float outerEdge = smoothstep(0.5, 2.8, outerCov);
+      float partEdge = smoothstep(0.7, 3.2, partCov) * 0.88;
+      float creaseEdge = smoothstep(0.7, 3.4, creaseCov) * uInteriorCreases * 0.72;
+      float edge = clamp(max(outerEdge, max(partEdge, creaseEdge)), 0.0, 1.0);
+
+      float avgLight = fgCount > 0.0 ? fgLightSum / fgCount : 0.5;
+      float lightOpacity = mix(1.0, 0.72, smoothstep(0.55, 0.95, avgLight));
+      vec3 tintedInk = mix(uInkColor, sceneCol.rgb * 0.32, 0.22);
+      vec3 col = mix(sceneCol.rgb, tintedInk, edge * uOutlineOpacity * lightOpacity);
+
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `,
+  depthTest: false,
+  depthWrite: false,
+});
+const postScene = new THREE.Scene();
+const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), outlinePostMat));
+
+const VIEWS = {
+  concept: [0.55, 0.3, 0.62], // roughly the concept art's ¾ angle
+  front: [0, 0.2, 0.95],
+  side: [0.95, 0.2, -0.04],
+  back: [0, 0.25, -0.98],
+  top: [0.01, 1.05, -0.04],
+  // camera angles of the Meshy reference shots in references/meshy-persian/
+  'ref ¾ L': [-0.62, 0.42, 0.7], // three_quarter_front_left: head right, tail left
+  'ref ¾ R': [0.55, 0.38, 0.78], // three_quarter_front_right: head left
+  'ref side R': [-1, 0.22, 0.02], // side_right: facing right
+  'ref side L': [1, 0.3, 0.12], // side_left_head_profile: facing left
+  'ref rear ¾': [0.75, 0.42, -0.62], // rear_three_quarter
+  // face close-ups (closer camera, aimed at the head)
+  'face front': [0, 0.06, 1, 'face'],
+  'face ¾': [0.55, 0.12, 0.85, 'face'],
+  'face side': [1, 0.05, 0.05, 'face'],
+};
+const VIEW_DISTANCE = 1.45;
+const BODY_TARGET = new THREE.Vector3(0, 0.19, -0.04);
+function setView(name) {
+  const [x, y, z, kind] = VIEWS[name];
+  if (kind === 'face') {
+    // aim at the head and come in close
+    const head = model.getObjectByName('Head');
+    const box = new THREE.Box3().setFromObject(head);
+    controls.target.copy(box.getCenter(new THREE.Vector3()));
+    controls.target.z += 0.04; // centre on the face rather than the middle of the head
+    camera.position.copy(controls.target).add(new THREE.Vector3(x, y, z).normalize().multiplyScalar(0.78));
+  } else {
+    controls.target.copy(BODY_TARGET);
+    const dir = new THREE.Vector3(x, y, z).sub(controls.target).normalize();
+    camera.position.copy(controls.target).addScaledVector(dir, VIEW_DISTANCE);
+  }
+  controls.update();
+}
+for (const name of Object.keys(VIEWS)) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => setView(name);
+  document.getElementById('views').appendChild(b);
+}
+
+async function exportGlb() {
+  const exporter = new GLTFExporter();
+  const glb = await exporter.parseAsync(model, { binary: true });
+  return new Uint8Array(glb);
+}
+async function saveToRepo(name = 'persian_fur_study') {
+  const bytes = await exportGlb();
+  const res = await fetch(`/save/${name}.glb`, { method: 'POST', body: bytes });
+  const msg = res.ok ? `saved ${await res.text()} (${(bytes.length / 1024).toFixed(0)} KB)` : `save failed: ${res.status}`;
+  status(msg);
+  return msg;
+}
+function highlightPatternFor(key, m) {
+  if (/^chin/.test(key)) return /^Chin$/;
+  if (key === 'whiskerSpots') return /^Muzzle_WhiskerSpots$/;
+  if (/^whisker/.test(key)) return /^Whisker_/;
+  if (/^nostril/.test(key)) return /^Nose_Nostrils$/;
+  if (/^noseStop/.test(key)) return /^(Head|Nose)$/;
+  if (/^noseBridge/.test(key)) return /^Head$/;
+  if (/^nose/.test(key)) return /^(Nose|Nose_Nostrils)$/;
+  if (/^lowerMouth/.test(key)) return /^Lower_Mouth$/;
+  if (/^ruff/.test(key)) return /^(Ruff|Ruff_Locks)$/;
+  if (key === 'cheekRuff') return /^Face_Frame_Locks$/;
+  if (key === 'thighFluff') return /^Thigh_Fluff_/;
+  if (/^lynxTuft/.test(key)) return /^Ear_.*_LynxTufts$/;
+  if (/^earTuft/.test(key)) return /^Ear_.*_Tufts$/;
+  if (/^pawTuft/.test(key)) return /^PawTufts_/;
+  if (key === 'tailFluff') return /^(Tail|Tail_Locks)$/;
+  if (key === 'fluff' || key === 'wisps' || key === 'seed') return /(_Locks|^Body$|^Ruff$|^Head$|^Tail$|^Cheek_)/;
+
+  if (m.group === 'Ears') return /^Ear_/;
+  if (m.group === 'Eyes') return /^Eye_/;
+  if (m.group === 'Tail') return /^(Tail|Tail_Locks)$/;
+  if (m.group === 'Body') return m.subgroup === 'Neck' ? /^(Neck|Neck_Locks)$/ : /^(Body|Body_Locks)$/;
+  if (m.group === 'Head') {
+    if (m.subgroup === 'Cheeks & Jowls') return /^Cheek_/;
+    if (m.subgroup === 'Jaws') return /^(Head|ChinFill|Chin)$/;
+    return /^(Head|Head_Locks)$/;
+  }
+  if (m.group === 'Muzzle') return /^(Muzzle_|Lower_Mouth$|Chin|Nose)/;
+  if (m.group === 'Legs') {
+    if (m.subgroup === 'Front Legs') return /^Leg_F/;
+    if (m.subgroup === 'Front Feet') return /^(Paw_F|Toes_F|Claws_F)/;
+    if (m.subgroup === 'Hind Legs') return /^Leg_B/;
+    if (m.subgroup === 'Hind Feet') return /^Paw_B/;
+    if (m.subgroup === 'All Feet') return /^(Paw_|Toes_|Claws_|PawPad_)/;
+    return /^(Leg_|Paw_|Toes_|Claws_|PawPad_)/;
+  }
+  return null;
+}
+
+let activeHighlight = null;
+function setHighlight(pattern) {
+  activeHighlight = pattern;
+  if (!preview) return;
+  preview.traverse((o) => {
+    if (!o.isMesh) return;
+    if (pattern && pattern.test(o.name)) {
+      if (!o.userData.highlightMat) {
+        const hm = o.userData.toonMat.clone();
+        if ('emissive' in hm) {
+          hm.emissive = new THREE.Color(0xff9d3b);
+          hm.emissiveIntensity = 0.45;
+        } else {
+          hm.color = hm.color.clone().lerp(new THREE.Color(0xff9d3b), 0.55);
+        }
+        o.userData.highlightMat = hm;
+      }
+      o.material = o.userData.highlightMat;
+    } else {
+      o.material = o.userData.toonMat;
+    }
+  });
+}
+
+// Sliders are generated from the model's MORPHS table, grouped into folders.
+const gui = new GUI({ title: 'Persian Fur Study' });
+const folders = {};
+const subFolders = {};
+const controllers = {};
+for (const [key, m] of Object.entries(MORPHS)) {
+  const parent = (folders[m.group] ??= gui.addFolder(m.group).close());
+  const target = m.subgroup
+    ? (subFolders[`${m.group}/${m.subgroup}`] ??= parent.addFolder(m.subgroup).close())
+    : parent;
+  let c;
+  if (m.options) {
+    c = target.add(params, key, m.options);
+    c.onChange(key === 'muzzleType' ? () => applyMuzzleType(params.muzzleType) : rebuild);
+  } else {
+    c = target.add(params, key, m.min, m.max, m.step).onFinishChange(rebuild);
+  }
+  if (m.hint) c.domElement.title = m.hint;
+  const hlPattern = highlightPatternFor(key, m);
+  if (hlPattern) {
+    c.domElement.addEventListener('mouseenter', () => setHighlight(hlPattern));
+    c.domElement.addEventListener('mouseleave', () => {
+      if (activeHighlight === hlPattern) setHighlight(null);
+    });
+  }
+  controllers[key] = c;
+}
+function syncMuzzleControls() {
+  for (const [key, m] of Object.entries(MORPHS)) {
+    if (!m.muzzleTypes) continue;
+    if (m.muzzleTypes.includes(params.muzzleType)) controllers[key].show();
+    else controllers[key].hide();
+  }
+}
+function applyMuzzleType(type) {
+  if (MUZZLE_PRESETS[type]) Object.assign(params, MUZZLE_PRESETS[type]);
+  params.muzzleType = type;
+  syncMuzzleControls();
+  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+  rebuild();
+}
+syncMuzzleControls();
+
+const colours = gui.addFolder('Colours').close();
+for (const key of Object.keys(COLOUR_DEFAULTS)) colours.addColor(params, key).onFinishChange(rebuild);
+folders.Body.open();
+
+const view = gui.addFolder('View');
+view.add(params, 'outline');
+view.add(params, 'outlineWidth', 0.5, 3.0, 0.05);
+view.add(params, 'outlineOpacity', 0.0, 1.0, 0.02);
+view.add(params, 'interiorCreases', 0.0, 1.0, 0.05);
+
+function resetMorphs() {
+  Object.assign(params, DEFAULTS);
+  syncMuzzleControls();
+  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+  rebuild();
+}
+// Random cat: each morph moves up to 40% of the way toward either end of its
+// range, so results stay recognisably the base cat. Gaze and fur seed excluded.
+function randomizeMorphs() {
+  for (const [key, m] of Object.entries(MORPHS)) {
+    if (m.options) continue;
+    if (m.muzzleTypes && !m.muzzleTypes.includes(params.muzzleType)) continue;
+    if (['gazeX', 'gazeY', 'wisps'].includes(key)) continue;
+    if (key === 'seed') { params.seed = Math.floor(Math.random() * 100); continue; }
+    const r = Math.random() * 2 - 1;
+    const v = m.value + 0.4 * r * (r < 0 ? m.value - m.min : m.max - m.value);
+    const decimals = (String(m.step).split('.')[1] ?? '').length;
+    params[key] = Number((Math.round(v / m.step) * m.step).toFixed(decimals));
+  }
+  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+  rebuild();
+}
+// Only the values that differ from the base Persian, as JSON.
+function currentMorphs() {
+  const diff = {};
+  for (const key of Object.keys(DEFAULTS)) if (params[key] !== DEFAULTS[key]) diff[key] = params[key];
+  return diff;
+}
+async function copyMorphs() {
+  const json = JSON.stringify(currentMorphs(), null, 2);
+  console.log(json);
+  try { await navigator.clipboard.writeText(json); status('copied morph settings to the clipboard'); }
+  catch { status('morph settings logged to the console'); }
+  return json;
+}
+const actions = gui.addFolder('Actions');
+actions.add({ reset: resetMorphs }, 'reset').name('Reset study defaults');
+actions.add({ randomize: randomizeMorphs }, 'randomize').name('Random cat');
+actions.add({ copy: copyMorphs }, 'copy').name('Copy morph settings');
+actions.add({ save: () => saveToRepo() }, 'save').name('Save Fur Study .glb');
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  const [w, h] = rtSize();
+  sceneRT.setSize(w, h);
+  maskRT.setSize(w, h);
+  outlinePostMat.uniforms.uResolution.value.set(w, h);
+  outlinePostMat.uniforms.uDpr.value = renderer.getPixelRatio();
+});
+
+const prevClearColor = new THREE.Color();
+function renderFrame() {
+  controls.update();
+  if (!params.outline) {
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  outlinePostMat.uniforms.uOutlineWidth.value = params.outlineWidth;
+  outlinePostMat.uniforms.uOutlineOpacity.value = params.outlineOpacity;
+  outlinePostMat.uniforms.uInteriorCreases.value = params.interiorCreases;
+
+  // Pass 1: shaded toon scene + depth
+  renderer.setRenderTarget(sceneRT);
+  renderer.render(scene, camera);
+
+  // Pass 2: silhouette group IDs + world sun lighting weights
+  const prevBg = scene.background;
+  const prevAlpha = renderer.getClearAlpha();
+  renderer.getClearColor(prevClearColor);
+  scene.background = null;
+  shadow.visible = false;
+  preview.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.userData.maskMat) o.material = o.userData.maskMat;
+    else o.visible = false;
+  });
+  renderer.setRenderTarget(maskRT);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+
+  preview.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = (activeHighlight && activeHighlight.test(o.name) && o.userData.highlightMat)
+      ? o.userData.highlightMat
+      : o.userData.toonMat;
+    o.visible = true;
+  });
+  shadow.visible = true;
+  scene.background = prevBg;
+  renderer.setClearColor(prevClearColor, prevAlpha);
+
+  // Pass 3: screen-space storybook ink composite
+  renderer.setRenderTarget(null);
+  renderer.render(postScene, postCamera);
+}
+
+rebuild();
+setView('concept');
+renderer.setAnimationLoop(renderFrame);
+
+// Hooks for scripted checks
+window.catTool = { setView, rebuild, params, saveToRepo, gui, resetMorphs, randomizeMorphs, currentMorphs, applyMuzzleType, scene, camera, controls };
+</script>
+</body>
+</html>

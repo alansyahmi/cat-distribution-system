@@ -73,11 +73,12 @@ gradient.needsUpdate = true;
 const toonCache = new Map();
 function toon(m) {
   if (m.isMeshBasicMaterial) return m;
-  if (!toonCache.has(m)) toonCache.set(m, new THREE.MeshToonMaterial({ color: m.color, map: m.map, gradientMap: gradient }));
+  if (!toonCache.has(m)) toonCache.set(m, new THREE.MeshToonMaterial({ color: m.color, map: m.map, vertexColors: m.vertexColors, gradientMap: gradient }));
   return toonCache.get(m);
 }
 
 function silhouetteGroupOf(name) {
+  if (/^Ear_[LR]_Inner$/.test(name)) return 0; // keep the textured pinna inset free of a hard ink outline
   if (/^(Mouth|Philtrum|Toes_.*|Whisker_.*|Eye_.*_(Ring|Glint)|Nose_Nostrils|Muzzle_WhiskerSpots|Claws_.*|PawPad_.*)$/.test(name)) {
     return 0;
   }
@@ -365,6 +366,69 @@ async function saveToRepo(name = 'persian_base_procedural') {
   status(msg);
   return msg;
 }
+function highlightPatternFor(key, m) {
+  if (/^chin/.test(key)) return /^Chin$/;
+  if (key === 'whiskerSpots') return /^Muzzle_WhiskerSpots$/;
+  if (/^whisker/.test(key)) return /^Whisker_/;
+  if (/^nostril/.test(key)) return /^Nose_Nostrils$/;
+  if (/^noseStop/.test(key)) return /^(Head|Nose)$/;
+  if (/^noseBridge/.test(key)) return /^Head$/;
+  if (/^nose/.test(key)) return /^(Nose|Nose_Nostrils)$/;
+  if (/^lowerMouth/.test(key)) return /^Lower_Mouth$/;
+  if (/^ruff/.test(key)) return /^(Ruff|Ruff_Locks)$/;
+  if (key === 'cheekRuff') return /^Face_Frame_Locks$/;
+  if (key === 'thighFluff') return /^Thigh_Fluff_/;
+  if (/^lynxTuft/.test(key)) return /^Ear_.*_LynxTufts$/;
+  if (/^earTuft/.test(key)) return /^Ear_.*_Tufts$/;
+  if (/^pawTuft/.test(key)) return /^PawTufts_/;
+  if (key === 'tailFluff') return /^(Tail|Tail_Locks)$/;
+  if (key === 'fluff' || key === 'wisps' || key === 'seed') return /(_Locks|^Body$|^Ruff$|^Head$|^Tail$|^Cheek_)/;
+
+  if (m.group === 'Ears') return /^Ear_/;
+  if (m.group === 'Eyes') return /^Eye_/;
+  if (m.group === 'Tail') return /^(Tail|Tail_Locks)$/;
+  if (m.group === 'Body') return m.subgroup === 'Neck' ? /^(Neck|Neck_Locks)$/ : /^(Body|Body_Locks)$/;
+  if (m.group === 'Head') {
+    if (m.subgroup === 'Cheeks & Jowls') return /^Cheek_/;
+    if (m.subgroup === 'Jaws') return /^(Head|ChinFill|Chin)$/;
+    return /^(Head|Head_Locks)$/;
+  }
+  if (m.group === 'Muzzle') return /^(Muzzle_|Lower_Mouth$|Chin|Nose)/;
+  if (m.group === 'Legs') {
+    if (m.subgroup === 'Front Legs') return /^Leg_F/;
+    if (m.subgroup === 'Front Feet') return /^(Paw_F|Toes_F|Claws_F)/;
+    if (m.subgroup === 'Hind Legs') return /^Leg_B/;
+    if (m.subgroup === 'Hind Feet') return /^Paw_B/;
+    if (m.subgroup === 'All Feet') return /^(Paw_|Toes_|Claws_|PawPad_)/;
+    return /^(Leg_|Paw_|Toes_|Claws_|PawPad_)/;
+  }
+  return null;
+}
+
+let activeHighlight = null;
+function setHighlight(pattern) {
+  activeHighlight = pattern;
+  if (!preview) return;
+  preview.traverse((o) => {
+    if (!o.isMesh) return;
+    if (pattern && pattern.test(o.name)) {
+      if (!o.userData.highlightMat) {
+        const hm = o.userData.toonMat.clone();
+        if ('emissive' in hm) {
+          hm.emissive = new THREE.Color(0xff9d3b);
+          hm.emissiveIntensity = 0.45;
+        } else {
+          hm.color = hm.color.clone().lerp(new THREE.Color(0xff9d3b), 0.55);
+        }
+        o.userData.highlightMat = hm;
+      }
+      o.material = o.userData.highlightMat;
+    } else {
+      o.material = o.userData.toonMat;
+    }
+  });
+}
+
 // Sliders are generated from the model's MORPHS table, grouped into folders.
 const gui = new GUI({ title: 'Persian morphs' });
 const folders = {};
@@ -383,6 +447,13 @@ for (const [key, m] of Object.entries(MORPHS)) {
     c = target.add(params, key, m.min, m.max, m.step).onFinishChange(rebuild);
   }
   if (m.hint) c.domElement.title = m.hint;
+  const hlPattern = highlightPatternFor(key, m);
+  if (hlPattern) {
+    c.domElement.addEventListener('mouseenter', () => setHighlight(hlPattern));
+    c.domElement.addEventListener('mouseleave', () => {
+      if (activeHighlight === hlPattern) setHighlight(null);
+    });
+  }
   controllers[key] = c;
 }
 function syncMuzzleControls() {
@@ -498,7 +569,9 @@ function renderFrame() {
 
   preview.traverse((o) => {
     if (!o.isMesh) return;
-    o.material = o.userData.toonMat;
+    o.material = (activeHighlight && activeHighlight.test(o.name) && o.userData.highlightMat)
+      ? o.userData.highlightMat
+      : o.userData.toonMat;
     o.visible = true;
   });
   shadow.visible = true;
