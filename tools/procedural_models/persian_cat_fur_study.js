@@ -60,7 +60,9 @@ export const MORPHS = {
   browHeight: { value: -1.5, min: -2.5, max: 0.6, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'moves both brow ridges vertically on the skull, without changing projection' },
   browRaise: { value: 0.45, min: -1.5, max: 1.5, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'tilts the brow ridge upward toward its outer end or downward toward its inner end' },
   browDepth: { value: 1.85, min: 0, max: 2.5, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'controls how far the supraorbital ridge projects from the skull (1 = current shape)' },
-  browForeheadGapWidth: { value: 0.95, min: 0.25, max: 2.5, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'sets the width of the shallow groove separating the brow surface from the forehead' },
+  browForeheadGapWidth: { value: 1.8, min: 0.25, max: 2.5, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'sets the vertical thickness of the shallow groove between the brow and forehead' },
+  browForeheadGapOffset: { value: 0.23, min: 0, max: 0.34, step: 0.005, group: 'Head', subgroup: 'Eye Brows', hint: 'moves the separation groove above the brow; larger values leave more forehead surface between them' },
+  browForeheadGapDepth: { value: 0, min: 0, max: 2.5, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'depth of the separation groove, independent of brow projection (1.85 preserves the previous shape)' },
   browInnerProminence: { value: 0.45, min: 0, max: 2.5, step: 0.05, group: 'Head', subgroup: 'Eye Brows', hint: 'adds projection near the inner end of each brow, beside the nose bridge' },
   browOuterProminence: { value: 0.55, min: 0, max: 2.5, step: 0.05, group: 'Head', subgroup: 'Eye Brows', hint: 'adds projection near the outer end of each brow above the eye corner' },
   supraorbitalForamen: { value: 0.45, min: 0, max: 1.5, step: 0.025, group: 'Head', subgroup: 'Eye Brows', hint: 'reveals and enlarges the paired supraorbital openings above the inner eye rims (0 = hidden)' },
@@ -256,11 +258,12 @@ export const MORPHS = {
   chestFurFlowSpread: { value: 0.275, min: 0, max: 0.8, step: 0.025, group: 'Fur', subgroup: 'Chest Layered Clumps', hint: 'sweeps the chest strokes inward as they flow down' },
   furRootShade: { value: 0.2, min: 0, max: 0.4, step: 0.01, group: 'Fur', subgroup: 'Organic Stroke Shading', hint: 'deepens the roots of coat strokes to show layered overlap' },
   furTipHighlight: { value: 0.1, min: 0, max: 0.3, step: 0.01, group: 'Fur', subgroup: 'Organic Stroke Shading', hint: 'adds a soft light value at the tips of the white fur clumps' },
-  legFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'scales the surface-following coat layers on the legs down to the foot fold' },
-  legFurLayerCount: { value: 5, min: 2, max: 9, step: 1, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'number of overlapping rows on each leg, arranged from ankle upward' },
-  legFurOverlap: { value: 0.675, min: 0.3, max: 1.5, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'how far each upper leg-fur row overlaps the layer below' },
-  legFurFlowSpread: { value: 0.275, min: 0, max: 0.8, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'slight circumferential sweep as fur follows each leg toward the foot' },
-  legFurFootReach: { value: 1.75, min: 0, max: 3, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: '0 keeps fur higher on the leg; 3 lets the coat tuck into the leg-to-foot fold' },
+  legFurAmount: { value: 1.7, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'scales the surface-following coat layers on the legs down to the foot fold' },
+  legFurLayerCount: { value: 8, min: 2, max: 9, step: 1, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'number of overlapping rows on each leg, arranged from ankle upward' },
+  legFurOverlap: { value: 0.65, min: 0.3, max: 1.5, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'how far each upper leg-fur row overlaps the layer below' },
+  legFurFlowSpread: { value: 0.5, min: 0, max: 0.8, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: 'slight circumferential sweep as fur follows each leg toward the foot' },
+  legFurShoulderReach: { value: 2, min: 0, max: 4, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: '0 starts the leg coat lower; 4 reaches the highest exposed shoulder or hip seam' },
+  legFurFootReach: { value: 1.875, min: 0, max: 3, step: 0.025, group: 'Fur', subgroup: 'Leg Layered Clumps', hint: '0 keeps fur higher on the leg; 3 lets the coat tuck into the leg-to-foot fold' },
   cheekFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Cheeks', hint: 'scales the directional shading and flame-shaped surface streaks around the cheeks' },
   neckFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Neck', hint: 'scales the directional shading and flame-shaped surface streaks on the neck' },
   chestShoulderFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Chest & Shoulders', hint: 'scales the puffy coat layer, overlapping locks, and flame-shaped streaks across the chest and shoulders' },
@@ -1348,7 +1351,18 @@ export function buildPersianCat(params = {}) {
   const addLayeredLegFur = (name, legGeometry, legCurve, seedOffset) => {
     const strength = P.legFurAmount * P.furStreakAmount;
     if (strength <= 0 || P.fluff <= 0) return;
+    const shoulderValue = THREE.MathUtils.clamp(P.legFurShoulderReach, 0, 4);
+    // Keep value 2 at its previous two-thirds reach, then use the extended
+    // range to finish the travel to the highest exposed shoulder/hip seam.
+    const shoulderReach = shoulderValue <= 2
+      ? shoulderValue / 3
+      : 2 / 3 + (shoulderValue - 2) / 6;
     const footReach = THREE.MathUtils.clamp(P.legFurFootReach / 3, 0, 1);
+    const legVerticalSpan = Math.max(0, legCurve.getPointAt(0).y - legCurve.getPointAt(1).y);
+    const maxTopInset = Math.max(0.012, Math.min(0.085, legVerticalSpan * 0.45));
+    // Reach 3 uses the first exposed samples on the limb curve; the body hides
+    // any fur roots buried inside the torso or hip instead of imposing a cap.
+    const topInset = THREE.MathUtils.lerp(maxTopInset, 0, shoulderReach);
     const pawTopY = 0.014 * ps * (1 + Math.max(P.pawFrontHeight, P.pawRearHeight));
     // Let max reach run just below the paw's top surface. The paw is drawn
     // afterward and occludes buried ribbon ends, so the visible coat finishes
@@ -1365,7 +1379,7 @@ export function buildPersianCat(params = {}) {
       tipHighlight: P.furTipHighlight,
       minY: furBottomY,
       centerClearance: THREE.MathUtils.lerp(0.004, 0, footReach),
-      topInset: 0.012,
+      topInset,
       seed: seed + seedOffset,
     });
     if (clumps.userData.generatedClumps <= 0) return;
@@ -1701,7 +1715,8 @@ export function buildPersianCat(params = {}) {
     - 0.1 * P.noseStopDepth * gauss(ux, 0.2 * P.noseStopWidth) * gauss(uy - (0.01 + 0.14 * P.noseStopRaise), 0.17 * P.noseStopHeight) // independent nasal stop depth and shape reaching down to cup the nose
     + 0.085 * P.browProminence * P.browDepth * browRegionalGain * gauss(browX - browCenterX, browSpan) * gauss(uy - browCenterY, 0.055) // narrow anatomical supraorbital ridge
     + 0.035 * P.browProminence * P.browDepth * browRegionalGain * gauss(browX - browCenterX, browSpan) * gauss(uy - browCenterY, browSurfaceWidth) // broader brow surface footprint, independent of ridge depth
-    - 0.025 * P.browDepth * gauss(browX - browCenterX, browSpan) * gauss(uy - (browCenterY + 0.16), 0.045 * P.browForeheadGapWidth) // shallow separation groove between brow and forehead
+    - 0.025 * P.browForeheadGapDepth * gauss(browX - browCenterX, browSpan)
+      * gauss(uy - (browCenterY + P.browForeheadGapOffset), 0.045 * P.browForeheadGapWidth) // independently shaped separation groove between brow and forehead
     + 0.065 * P.foreheadBulge * gauss(ux, 0.72) * gauss(uy - 0.58, 0.32) // upper forehead bone volume
     - 0.14 * P.foreheadSlope * gauss(ux, 0.52) * gauss(uy - 0.62, 0.28) // upright vs sloped forehead
     + 0.1 * P.noseBridge * (1 + 0.35 * P.noseBridgeSlope * THREE.MathUtils.clamp((0.28 - uy) / 0.4, -0.5, 1)) * gauss(ux, 0.16 * P.noseBridgeWidth) * gauss(uy - 0.18, 0.3) // central nasal bridge blends the glabella through the stop into the nose
