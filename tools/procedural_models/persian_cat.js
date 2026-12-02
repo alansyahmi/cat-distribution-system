@@ -286,6 +286,41 @@ export const DEFAULTS = {
   ...COLOUR_DEFAULTS,
 };
 
+// Coat-only Sandy silhouette from Fur Lab experiment I. Keep anatomy, pose,
+// and face at the general modeller defaults; this is an independent model preset.
+export const MODEL_PRESETS = {
+  persian_sandy_fur: {
+    furColour: '#e8e2d8',
+    fluff: 0.80,
+    wisps: 0,
+    furStreakAmount: 0.35,
+    furStreakLength: 1.95,
+    furStreakChunkSize: 3.00,
+    cheekFurAmount: 0.90,
+    cheekRuff: 0.90,
+    neckFurAmount: 1.15,
+    chestShoulderFurAmount: 1.15,
+    bodyFurAmount: 0.30,
+    bellyFurAmount: 0.30,
+    feetFurAmount: 0.30,
+    tailFurAmount: 1.85,
+    tailFluff: 1.85,
+    thighFluff: 0,
+    chestFurLayerCount: 3,
+    chestFurOverlap: 0.95,
+    chestFurVDepth: 1.15,
+    furRootShade: 0.28,
+    furTipHighlight: 0.11,
+    silhouetteClumpDensity: 0.35,
+    silhouetteClumpLength: 1.95,
+    silhouetteClumpWidth: 3.00,
+    silhouetteCheeks: 0.90,
+    silhouetteNeckChest: 1.15,
+    silhouetteBodyLegs: 0.30,
+    silhouetteTail: 1.85,
+  },
+};
+
 export const MUZZLE_PRESETS = {
   persian: {
     muzzleSize: 1.5,

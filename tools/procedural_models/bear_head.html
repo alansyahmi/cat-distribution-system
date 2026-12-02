@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bear Head &amp; Mane — ZZZ Cel-Shaded Three.js Study</title>
+<style>
+  :root {
+    --bg: #1d3646;
+    --panel: rgba(24, 30, 36, 0.86);
+    --line: rgba(255, 255, 255, 0.14);
+    --ink: #eef2f5;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 55% 32%, #294c61 0%, #152835 100%);
+    color: var(--ink);
+    font: 13px/1.4 system-ui, -apple-system, sans-serif;
+  }
+  #view { display: block; width: 100%; height: 100%; }
+
+  #hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 270px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+  }
+  #hud h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+  #hud p {
+    margin: 0;
+    font-size: 11.5px;
+    opacity: 0.78;
+  }
+  .presets {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .presets button {
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .presets button:hover { background: rgba(255, 255, 255, 0.18); }
+  .presets button.active {
+    background: #d49b4b;
+    color: #171412;
+    border-color: #d49b4b;
+  }
+  .presets button.wide { grid-column: span 2; }
+
+  #refBox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 4px;
+    border-top: 1px solid var(--line);
+  }
+  #refBox img {
+    width: 68px;
+    height: 82px;
+    object-fit: cover;
+    object-position: center 22%;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+  }
+  #refBox label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  #refOverlay {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: 92vh;
+    width: auto;
+    max-width: 90vw;
+    object-fit: contain;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 2;
+    transition: opacity 0.18s;
+  }
+  #refOverlay.visible { opacity: 0.38; }
+
+  #stats {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    z-index: 4;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.19.2/dist/lil-gui.esm.min.js"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<img id="refOverlay" src="./references/bear-head-ref.jpg" alt="Reference overlay">
+
+<section id="hud">
+  <h1>Bear Head &amp; Mane</h1>
+  <p>Procedural Three.js bust with ZZZ-style cel shading, rim light &amp; inverted-hull ink outlines.</p>
+  <div class="presets">
+    <button id="btnRef" class="wide active">Reference 3/4</button>
+    <button id="btnFront">Front</button>
+    <button id="btnSide">Side</button>
+    <button id="btnRear">Rear</button>
+    <button id="btnTop">Top</button>
+  </div>
+  <div id="refBox">
+    <img src="./references/bear-head-ref.jpg" alt="Reference">
+    <div>
+      <label><input type="checkbox" id="toggleOverlay"> Overlay reference</label>
+      <p style="margin-top:4px;">Drag to orbit, scroll to zoom.</p>
+    </div>
+  </div>
+</section>
+
+<div id="stats">Loading…</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import GUI from 'lil-gui';
+import { buildBearHead, SHADER_PARAMS, syncShaderUniforms } from './bear_head.js';
+
+const params = new URLSearchParams(window.location.search);
+const initialView = params.get('view') || 'ref';
+const showHud = params.get('hud') !== '0';
+
+if (!showHud) {
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('stats').style.display = 'none';
+}
+
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  alpha: true,
+  preserveDrawingBuffer: true,
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(28, window.innerWidth / window.innerHeight, 0.05, 30);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+const bear = buildBearHead();
+scene.add(bear.root);
+syncShaderUniforms();
+
+// Camera presets
+const PRESETS = {
+  ref: { pos: [-0.72, 0.06, 2.55], target: [0.02, 0.04, 0.0] },
+  front: { pos: [0.0, 0.08, 2.65], target: [0.0, 0.04, 0.0] },
+  side: { pos: [2.60, 0.08, 0.0], target: [0.0, 0.04, 0.0] },
+  rear: { pos: [0.0, 0.10, -2.65], target: [0.0, 0.04, 0.0] },
+  top: { pos: [0.0, 2.60, 0.55], target: [0.0, 0.06, 0.0] },
+};
+
+const buttons = {
+  ref: document.getElementById('btnRef'),
+  front: document.getElementById('btnFront'),
+  side: document.getElementById('btnSide'),
+  rear: document.getElementById('btnRear'),
+  top: document.getElementById('btnTop'),
+};
+
+function setCameraPreset(key) {
+  const p = PRESETS[key] || PRESETS.ref;
+  camera.position.set(...p.pos);
+  controls.target.set(...p.target);
+  controls.update();
+  Object.entries(buttons).forEach(([k, btn]) => {
+    btn.classList.toggle('active', k === key);
+  });
+}
+
+Object.entries(buttons).forEach(([key, btn]) => {
+  btn.addEventListener('click', () => setCameraPreset(key));
+});
+setCameraPreset(initialView);
+
+// Reference overlay toggle
+const overlay = document.getElementById('refOverlay');
+document.getElementById('toggleOverlay').addEventListener('change', (e) => {
+  overlay.classList.toggle('visible', e.target.checked);
+});
+
+// lil-gui controls for live cel-shader & outline tuning
+const gui = new GUI({ title: 'Cel Shader & Outlines' });
+if (!showHud) gui.hide();
+gui.add(SHADER_PARAMS, 'keyAzimuth', -180, 180, 1).name('Key Azimuth').onChange(syncShaderUniforms);
+gui.add(SHADER_PARAMS, 'keyElevation', -45, 90, 1).name('Key Elevation').onChange(syncShaderUniforms);
+gui.add(SHADER_PARAMS, 'celThreshold', -0.4, 0.6, 0.01).name('Cel Threshold').onChange(syncShaderUniforms);
+gui.add(SHADER_PARAMS, 'celSoftness', 0.005, 0.25, 0.005).name('Cel Softness').onChange(syncShaderUniforms);
+gui.add(SHADER_PARAMS, 'rimStrength', 0, 1.0, 0.02).name('Rim Strength').onChange(() => {
+  bear.updateMaterialRimStrength();
+});
+gui.add(SHADER_PARAMS, 'rimPower', 1.2, 6.0, 0.1).name('Rim Power').onChange(syncShaderUniforms);
+gui.add(SHADER_PARAMS, 'outlineWidth', 0.0, 0.01, 0.0005).name('Outline Width').onChange(syncShaderUniforms);
+gui.add(SHADER_PARAMS, 'showOutlines').name('Show Outlines').onChange((v) => {
+  bear.setOutlinesVisible(v);
+});
+
+// Count triangles
+let tris = 0;
+let meshes = 0;
+bear.root.traverse((obj) => {
+  if (obj.isMesh && obj.visible) {
+    meshes += 1;
+    const g = obj.geometry;
+    tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+  }
+});
+document.getElementById('stats').textContent = `Meshes: ${meshes} · Triangles: ${Math.round(tris).toLocaleString()}`;
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>

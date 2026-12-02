@@ -301,6 +301,14 @@ export const DEFAULTS = {
   ...COLOUR_DEFAULTS,
 };
 
+// Structural and expression defaults carried by the isolated fur-study
+// duplicate. Excludes coat controls so another coat preset can be layered on.
+export const STUDY_ANATOMY_DEFAULTS = Object.fromEntries(
+  Object.entries(MORPHS)
+    .filter(([, morph]) => morph.group !== 'Fur')
+    .map(([key, morph]) => [key, morph.value]),
+);
+
 export const MUZZLE_PRESETS = {
   persian: {
     muzzleSize: 1.5,
@@ -857,11 +865,17 @@ function layeredChestFurGeometry(spec, {
             .addScaledVector(side, lanes[lane] * widthAt)
             .addScaledVector(n, rowOffset + Math.min(0.005, width * 0.17) * liftProfile * ridge[lane]);
           positions.push(vertex.x, vertex.y, vertex.z);
-          const rootTone = 1 - rootShade * Math.pow(1 - s, 1.15);
-          const tipTone = tipHighlight * THREE.MathUtils.smoothstep(s, 0.58, 1);
-          const centerRidge = 0.035 * ridge[lane] * liftProfile;
-          const shade = THREE.MathUtils.clamp(rootTone + tipTone + centerRidge, 0.78, 1.18);
-          colours.push(shade, shade, shade);
+          const rootTone = 1 - rootShade * 0.62 * Math.pow(1 - s, 1.15);
+          const tipTone = tipHighlight * 0.85 * THREE.MathUtils.smoothstep(s, 0.58, 1);
+          const centerRidge = 0.1 * ridge[lane] * liftProfile;
+          const rowTone = 0.76 + 0.2 * rowT;
+          const shade = THREE.MathUtils.clamp((rootTone + tipTone + centerRidge) * rowTone, 0.62, 1.18);
+          const warmRoot = Math.min(0.1, rootShade * 0.38 * Math.pow(1 - s, 1.15));
+          const sideShade = 0.03 * Math.pow(Math.abs(lanes[lane]), 2.5)
+            * THREE.MathUtils.smoothstep(s, 0.36, 0.92);
+          const tipInk = 0.04 * THREE.MathUtils.smoothstep(s, 0.76, 0.98);
+          const inkedShade = shade * (1 - sideShade - tipInk);
+          colours.push(inkedShade * (1 + warmRoot), inkedShade, inkedShade * (1 - warmRoot * 0.72));
         }
         if (index > 0) {
           const previous = base + (index - 1) * lanes.length;
@@ -906,6 +920,8 @@ function layeredLimbFurGeometry(baseGeometry, curve, {
   centerClearance = 0.004,
   topInset = 0.012,
   seed = 1,
+  skipSurface,
+  sampleNormal,
 }) {
   const geometry = new THREE.BufferGeometry();
   const positions = [];
@@ -937,13 +953,16 @@ function layeredLimbFurGeometry(baseGeometry, curve, {
   const surfaceSample = (u, angle) => {
     const center = curve.getPointAt(THREE.MathUtils.clamp(u, 0, 1));
     const frameIndex = THREE.MathUtils.clamp(Math.round(u * divisions), 0, divisions);
-    const radial = frames.normals[frameIndex].clone().multiplyScalar(Math.cos(angle))
-      .addScaledVector(frames.binormals[frameIndex], Math.sin(angle)).normalize();
+    const radial = sampleNormal
+      ? sampleNormal(center).normalize()
+      : frames.normals[frameIndex].clone().multiplyScalar(Math.cos(angle))
+        .addScaledVector(frames.binormals[frameIndex], Math.sin(angle)).normalize();
     raycaster.set(center.clone().addScaledVector(radial, 0.09), radial.clone().negate());
     const hit = raycaster.intersectObject(surfaceMesh, false)[0];
     if (!hit || hit.point.y < minY) return null;
     const normal = hit.face.normal.clone().normalize();
     if (normal.dot(radial) < 0) normal.negate();
+    if (skipSurface && skipSurface(hit.point, normal)) return null;
     return { point: hit.point, normal, frameIndex };
   };
 
@@ -1027,6 +1046,71 @@ function layeredLimbFurGeometry(baseGeometry, curve, {
   geometry.userData.generatedClumps = generated;
   surfaceMesh.material.dispose();
   return geometry;
+}
+
+// Sparse chest tufts use the same swept, surface-sampled ribbon treatment as
+// the legs. Their guide paths converge toward the lower bib so the imported
+// leg-lock style sits naturally among the chest coat strokes.
+function sparseChestLegFurGeometries(baseGeometry, spec, {
+  trackCount = 6,
+  countPerLayer = 2,
+  length = 0.038,
+  width = 0.006,
+  overlap = 0.65,
+  flowSpread = 0.5,
+  rootShade = 0.2,
+  tipHighlight = 0.1,
+  minY = 0.06,
+  seed = 1,
+  skipSurface,
+}) {
+  const rand = rng(seed * 16127 + trackCount * 43 + countPerLayer * 7);
+  const geometries = [];
+  const point = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  for (let track = 0; track < trackCount; track++) {
+    const startX = (rand() * 2 - 1) * 0.68;
+    const endX = startX * (0.36 + 0.18 * rand()) + (rand() - 0.5) * 0.08;
+    const startY = 0.3 + rand() * 0.18;
+    // Keep the guides on the bib and above the belly transition. Longer
+    // downward guides were clipped by the leg-foot clearance on this shell.
+    const endY = -0.32 - rand() * 0.1;
+    const bend = (rand() - 0.5) * 0.16;
+    const guidePoints = [];
+    for (let sample = 0; sample <= 5; sample++) {
+      const t = sample / 5;
+      const x = THREE.MathUtils.lerp(startX, endX, t) + Math.sin(Math.PI * t) * bend;
+      const y = THREE.MathUtils.lerp(startY, endY, t);
+      const z = Math.sqrt(Math.max(0.005, 1 - x * x - y * y));
+      blobPoint(spec, new THREE.Vector3(x, y, z), point, normal);
+      guidePoints.push(point.clone().addScaledVector(normal, -0.042));
+    }
+    const curve = new THREE.CatmullRomCurve3(guidePoints, false, 'centripetal');
+    const geometry = layeredLimbFurGeometry(baseGeometry, curve, {
+      layers: 1,
+      countPerLayer,
+      length,
+      width,
+      overlap,
+      flowSpread,
+      rootShade,
+      tipHighlight,
+      minY,
+      centerClearance: 0,
+      topInset: 0.004,
+      seed: seed + track * 97,
+      skipSurface,
+      // On the torso, the Frenet frame can aim through the shell because the
+      // guide follows an almost vertical surface. Raycast along the ellipsoid
+      // normal so every lock samples the visible front coat consistently.
+      sampleNormal: (center) => {
+        const unit = center.clone().sub(spec.center).divide(spec.radii);
+        return new THREE.Vector3(unit.x / spec.radii.x, unit.y / spec.radii.y, unit.z / spec.radii.z);
+      },
+    });
+    if (geometry.userData.generatedClumps > 0) geometries.push(geometry);
+  }
+  return geometries;
 }
 
 // Layered strands along a tube that sweep toward the tip and past it, so the
@@ -1535,7 +1619,8 @@ export function buildPersianCat(params = {}) {
       u.z *= 1 + bibPuff * 0.9;
     },
   };
-  root.add(mesh('Body', furBlob(bodySpec), streakMaterial(bodySpec.streaks)));
+  const bodyGeometry = furBlob(bodySpec);
+  root.add(mesh('Body', bodyGeometry, streakMaterial(bodySpec.streaks)));
   addDirectionalLocks('Body', bodySpec, {
     count: 32, length: 0.026, radius: 0.0025,
     regionAmount: P.bodyFurAmount,
@@ -1581,6 +1666,34 @@ export function buildPersianCat(params = {}) {
     chestLocks.userData.layerCount = chestLayers;
     chestLocks.userData.clumpCount = chestClumpGeometry.userData.generatedClumps;
     root.add(chestLocks);
+    if (P.maneFurStyle === 'leg-sparse') {
+      const strength = Math.max(0, P.furStreakAmount * P.chestShoulderFurAmount);
+      const sparseMane = sparseChestLegFurGeometries(bodyGeometry, bodySpec, {
+        trackCount: 7,
+        countPerLayer: 2,
+        length: Math.min(0.043, 0.027 * P.furStreakLength * P.fluff),
+        width: Math.min(0.0085, 0.003 * P.furStreakChunkSize) * Math.sqrt(strength),
+        overlap: P.legFurOverlap,
+        flowSpread: P.legFurFlowSpread,
+        rootShade: P.furRootShade,
+        tipHighlight: P.furTipHighlight,
+        minY: lift + 0.028,
+        seed: P.seed + 4871,
+        // The guide paths are already confined to the chest bib. Avoid the
+        // torso mask here: its soft edge was rejecting every sampled ribbon
+        // on the small Persian shell, leaving a smooth chest with no locks.
+        skipSurface: (point, normal) => normal.z < 0.02
+          || point.y < lift + 0.005
+          || Math.abs(point.x) > bodyCoatR.x * 0.99,
+      });
+      sparseMane.forEach((geometry, index) => {
+        const tufts = mesh(`BodyBib_LegLockTufts_${index + 1}`, geometry, furStreakLockMat);
+        tufts.userData.groomingTechnique = 'sparse leg-style chest locks';
+        tufts.userData.layerCount = geometry.userData.layerCount;
+        tufts.userData.clumpCount = geometry.userData.generatedClumps;
+        root.add(tufts);
+      });
+    }
   }
   addDirectionalLocks('BodyBelly', bodySpec, {
     count: 10, length: 0.022, radius: 0.0024,

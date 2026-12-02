@@ -15,16 +15,25 @@
   #techDescription { margin:1px 0 0; opacity:.78; }
   #controls { position:fixed; top:12px; right:12px; z-index:3; display:grid; gap:8px; width:320px; max-height:calc(100vh - 24px); overflow:auto; padding:10px; border:1px solid var(--line); border-radius:9px; background:var(--panel); backdrop-filter:blur(8px); }
   label { display:grid; gap:3px; font-weight:600; }
+  .controlHeading { margin-top:3px; padding-top:5px; border-top:1px solid var(--line); }
   select,button { width:100%; min-height:30px; border:1px solid var(--line); border-radius:6px; background:#fffdf8; color:var(--ink); font:inherit; padding:4px 7px; }
   #views { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }
   #reference { display:flex; align-items:center; gap:6px; margin-top:7px; font-size:11px; }
   #reference img { width:58px; height:66px; object-fit:cover; object-position:center; border:1px solid var(--line); border-radius:5px; }
+  #jReference { display:flex; align-items:center; gap:6px; margin-top:7px; font-size:11px; }
+  #jReference[hidden] { display:none; }
+  #jReference img { width:72px; height:54px; object-fit:cover; border:1px solid var(--line); border-radius:5px; }
   #metrics { position:fixed; z-index:2; left:12px; bottom:12px; max-width:min(760px,calc(100vw - 360px)); padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--panel); font-variant-numeric:tabular-nums; }
+  #sceneAudit { position:fixed; z-index:2; left:12px; bottom:56px; max-width:min(760px,calc(100vw - 360px)); max-height:45vh; overflow:auto; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--panel); font-size:11px; }
+  #sceneAudit table { border-collapse:collapse; margin-top:5px; }
+  #sceneAudit th,#sceneAudit td { padding:2px 8px 2px 0; text-align:right; }
+  #sceneAudit th:first-child,#sceneAudit td:first-child { text-align:left; }
   .note { font-size:11px; opacity:.72; }
   @media(max-width:700px) {
     #heading { width:calc(100vw - 24px); top:8px; left:8px; }
     #controls { top:auto; bottom:48px; right:8px; width:190px; max-height:45vh; }
     #metrics { left:8px; bottom:8px; max-width:calc(100vw - 214px); font-size:10px; }
+    #sceneAudit { left:8px; bottom:38px; max-width:calc(100vw - 214px); }
     #reference { display:none; }
   }
   @media(min-width:701px) and (max-width:850px) {
@@ -53,6 +62,14 @@
     <img src="./references/bear-mane-full.png" alt="Secondary reference: layered clump construction">
     <span>Primary: Persian coat silhouette and flow. Secondary: sculpted clump layering technique.</span>
   </div>
+  <div id="jReference" hidden>
+    <img src="./references/j-gemini-persian-cads.jpg" alt="J reference: Persian cat coat shading and silhouette">
+    <span>J reference: painted fur flow, warm cel shadows, and a soft inked contour.</span>
+  </div>
+  <p id="silhouetteReference" hidden>
+    Shape references: <a href="https://comicbook.com/anime/news/dragon-ball-super-super-hero-new-korin-design/" target="_blank" rel="noopener">Korin turnaround</a>
+    · <a href="https://dragon-quest.org/w/index.php?title=Gemma" target="_blank" rel="noopener">Sandy in Dragon Quest XI</a>
+  </p>
 </section>
 <section id="controls" aria-label="Experiment controls">
   <label>Fur technique
@@ -64,6 +81,10 @@
       <option value="D">D · Geometry + normal map</option>
       <option value="E">E · Lightweight hybrid</option>
       <option value="F" selected>F · Persian coat flow</option>
+      <option value="G">G · Sculpted ZZZ-style chest mane</option>
+      <option value="H">H · Korin plush silhouette</option>
+      <option value="I">I · Sandy close coat</option>
+      <option value="J">J · Cel-shaded painted coat</option>
     </select>
   </label>
   <div id="views">
@@ -75,6 +96,7 @@
     <select id="cats"><option value="1">1 cat</option><option value="2">2 cats</option><option value="4">4 cats</option></select>
   </label>
   <label style="display:flex;align-items:center;gap:7px"><input id="comparison" type="checkbox" style="width:auto;min-height:0"> Show baseline beside experiment</label>
+  <label style="display:flex;align-items:center;gap:7px"><input id="celShading" type="checkbox" checked style="width:auto;min-height:0"> Cel shaded lighting</label>
   <div id="lockControls" hidden>
     <label>Geometry lock count <output id="lockCountValue">20</output>
       <input id="lockCount" type="range" min="8" max="72" step="1" value="20">
@@ -136,12 +158,126 @@
       <input id="coatDetailScale" type="range" min="0.5" max="2" step="0.05" value="1.35">
     </label>
   </div>
+  <div id="silhouetteControls" hidden>
+    <strong class="controlHeading">Coat silhouette</strong>
+    <label>Coat volume <output id="silhouetteVolumeValue">1.55</output>
+      <input id="silhouetteVolume" type="range" min="0" max="2" step="0.05" value="1.55">
+    </label>
+    <label>Clump density <output id="silhouetteClumpDensityValue">1.05</output>
+      <input id="silhouetteClumpDensity" type="range" min="0" max="2" step="0.05" value="1.05">
+    </label>
+    <label>Clump length <output id="silhouetteClumpLengthValue">0.85</output>
+      <input id="silhouetteClumpLength" type="range" min="0.35" max="2.5" step="0.05" value="0.85">
+    </label>
+    <label>Clump width <output id="silhouetteClumpWidthValue">1.25</output>
+      <input id="silhouetteClumpWidth" type="range" min="0.5" max="3" step="0.05" value="1.25">
+    </label>
+    <strong class="controlHeading">Regional fullness</strong>
+    <label>Cheeks <output id="silhouetteCheekValue">1.25</output>
+      <input id="silhouetteCheek" type="range" min="0" max="2" step="0.05" value="1.25">
+    </label>
+    <label>Neck and chest <output id="silhouetteNeckChestValue">1.30</output>
+      <input id="silhouetteNeckChest" type="range" min="0" max="2" step="0.05" value="1.3">
+    </label>
+    <label>Body and legs <output id="silhouetteBodyLegValue">1.20</output>
+      <input id="silhouetteBodyLeg" type="range" min="0" max="2" step="0.05" value="1.2">
+    </label>
+    <label>Tail <output id="silhouetteTailValue">1.20</output>
+      <input id="silhouetteTail" type="range" min="0" max="2" step="0.05" value="1.2">
+    </label>
+  </div>
+  <div id="jControls" hidden>
+    <strong class="controlHeading">Cel-shaded coat · one render-only ink contour</strong>
+    <label>Flow stroke density <output id="jStrokeDensityValue">1.10</output>
+      <input id="jStrokeDensity" type="range" min="0.5" max="2" step="0.05" value="1.1">
+    </label>
+    <label>Flow stroke length <output id="jStrokeLengthValue">1.05</output>
+      <input id="jStrokeLength" type="range" min="0.5" max="1.7" step="0.05" value="1.05">
+    </label>
+    <label>Shade contrast <output id="jShadeContrastValue">1.15</output>
+      <input id="jShadeContrast" type="range" min="0.35" max="1.8" step="0.05" value="1.15">
+    </label>
+    <label>Ink contour <output id="jInkStrengthValue">1.20</output>
+      <input id="jInkStrength" type="range" min="0" max="1.8" step="0.05" value="1.2">
+    </label>
+    <label>Warm rim light <output id="jLightingValue">0.90</output>
+      <input id="jLighting" type="range" min="0" max="1.5" step="0.05" value="0.9">
+    </label>
+  </div>
+  <div id="gControls" hidden>
+    <strong class="controlHeading">Whole mane shape</strong>
+    <label>Mane drop <output id="maneDropValue">1.00×</output>
+      <input id="maneDrop" type="range" min="0.6" max="1.5" step="0.05" value="1">
+    </label>
+    <label title="0 keeps the mane almost flush to the chest morph; 1 preserves its current lift; 2 doubles the lift away from the chest surface.">Chest puff <output id="manePuffValue">0.05×</output>
+      <input id="manePuff" type="range" min="0" max="2" step="0.05" value="0.05">
+    </label>
+    <label>Center V depth <output id="maneCenterVDepthValue">1.25×</output>
+      <input id="maneCenterVDepth" type="range" min="0.5" max="1.6" step="0.05" value="1.25">
+    </label>
+    <label>Tip count <output id="maneTipCountValue">14</output>
+      <input id="maneTipCount" type="range" min="7" max="15" step="1" value="14">
+    </label>
+    <label>Tip width <output id="maneTipWidthValue">1.15×</output>
+      <input id="maneTipWidth" type="range" min="0.65" max="1.6" step="0.05" value="1.15">
+    </label>
+    <label>Tip sharpness <output id="maneTipSharpnessValue">0.72</output>
+      <input id="maneTipSharpness" type="range" min="0.46" max="1.3" step="0.02" value="0.72">
+    </label>
+    <label title="Raising the mane spreads its seven attachment roots farther around the neck seam.">Root height <output id="maneRootHeightValue">0.00 cm</output>
+      <input id="maneRootHeight" type="range" min="-5" max="5" step="0.25" value="0">
+    </label>
+    <label title="Controls the contrast of the mane's baked painterly locks and highlights.">Painted lock shading <output id="manePaintContrastValue">1.00×</output>
+      <input id="manePaintContrast" type="range" min="0" max="1.5" step="0.05" value="1">
+    </label>
+    <strong class="controlHeading">Paint colors</strong>
+    <label>Palette
+      <select id="manePalette">
+        <option value="persian">Persian ivory</option>
+        <option value="maineCoon">Maine Coon brown tabby</option>
+        <option value="blueSmoke">Blue smoke</option>
+        <option value="custom">Custom</option>
+      </select>
+    </label>
+    <label>Lock color <input id="maneLockColor" type="color" value="#c6b9aa"></label>
+    <label>Shadow color <input id="maneShadowColor" type="color" value="#786d65"></label>
+    <label>Highlight color <input id="maneHighlightColor" type="color" value="#fbf5ec"></label>
+    <strong class="controlHeading">Mane rows</strong>
+    <label style="display:flex;align-items:center;gap:7px"><input id="maneUpperRow" type="checkbox" checked style="width:auto;min-height:0"> Add smaller upper row</label>
+    <label title="Controls how far the smaller upper row lifts away from its fitted chest surface.">Upper row chest puff <output id="maneUpperRowPuffValue">0.05×</output>
+      <input id="maneUpperRowPuff" type="range" min="0" max="2" step="0.05" value="0.05">
+    </label>
+    <label title="Scales the first row's width and length relative to the larger second row.">Upper row size <output id="maneUpperRowSizeValue">0.55×</output>
+      <input id="maneUpperRowSize" type="range" min="0.35" max="0.95" step="0.05" value="0.55">
+    </label>
+    <label title="Extends the first row farther over the second row.">Row overlap <output id="maneRowOverlapValue">0.35</output>
+      <input id="maneRowOverlap" type="range" min="0" max="1" step="0.05" value="0.35">
+    </label>
+    <small class="note">Higher roots spread farther around the neck seam.</small>
+    <strong class="controlHeading">Neck seam</strong>
+    <label>Mane side wrap <output id="maneSideWrapValue">73°</output>
+      <input id="maneSideWrap" type="range" min="70" max="100" step="1" value="73">
+    </label>
+    <label title="Base reach before the height-driven root spread is applied.">Base seam reach <output id="maneOuterRootReachValue">92%</output>
+      <input id="maneOuterRootReach" type="range" min="80" max="98" step="1" value="92">
+    </label>
+    <label>Side tuck depth <output id="maneSideTuckValue">2.50 cm</output>
+      <input id="maneSideTuck" type="range" min="0" max="8" step="0.25" value="2.5">
+    </label>
+    <label>Side root rise <output id="maneSideRiseValue">5.25 cm</output>
+      <input id="maneSideRise" type="range" min="-4" max="10" step="0.25" value="5.25">
+    </label>
+    <label>Side blend start <output id="maneSideBlendStartValue">48%</output>
+      <input id="maneSideBlendStart" type="range" min="20" max="75" step="1" value="48">
+    </label>
+  </div>
   <label>Device pixel ratio
     <select id="dpr"><option value="1">1× (mobile baseline)</option><option value="1.5">1.5×</option><option value="2">2× (retina)</option></select>
   </label>
   <p class="note">CPU frame time measures render submission on this device. GPU time and mobile-device results require a physical-device run.</p>
 </section>
 <output id="metrics">Preparing baseline…</output>
-<script type="module" src="./fur_lab_mane.js?rev=region-coat-tuning-12"></script>
+<details id="sceneAudit"><summary>Scene mesh audit</summary><div id="sceneAuditBody">Building mesh breakdown…</div></details>
+<script type="module" src="./fur_lab_mane.js?rev=g-upper-row-puff-1"></script>
 </body>
 </html>
