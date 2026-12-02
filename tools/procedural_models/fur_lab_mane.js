@@ -3,6 +3,10 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildPersianCat, DEFAULTS } from './persian_cat_fur_study.js';
 
 const canvas = document.querySelector('#view');
+window.addEventListener('error', (event) => {
+  const description = document.querySelector('#techDescription');
+  if (description) description.textContent = `Preview error: ${event.message}`;
+});
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight);
@@ -25,7 +29,19 @@ const fill = new THREE.DirectionalLight(0xffdfbd, 0.45);
 fill.position.set(-0.8, 0.45, -0.6);
 scene.add(fill);
 
-const state = { technique: 'baseline', cats: 1, dpr: 1, lockCount: 20, lockScale: 0.8, compare: false, view: 'threeQuarter' };
+const state = {
+  technique: 'F', cats: 1, dpr: 1, lockCount: 20, lockScale: 0.8,
+  cheekPanelAmount: 1.1, neckPanelAmount: 1, bodyPanelAmount: 1.5, tailPanelAmount: 1,
+  chestLayerCount: 8, chestChunkSize: 2.5, furStreakLength: 1.65, furChunkSize: 1,
+  chestFlowSpread: 0.275, chestOverlap: 0.675, chestVDepth: 1.15, coatVolume: 1.25, wisps: 0.25,
+  furStreakAmount: 2, furContrast: 0.65, streakShading: 1.5,
+  coatDetailScale: 1.35,
+  // Defaults retained for the earlier A–E geometry experiments.
+  chestPanelCount: 8, legPanelCount: 1, panelLength: 1, panelWidth: 1,
+  panelCurvature: 0.65, panelThickness: 1, edgeIrregularity: 0.65,
+  panelOverlap: 0.8, tipSharpness: 0.7,
+  compare: false, view: 'threeQuarter',
+};
 let catGroup;
 let buildMs = 0;
 let cpuFrameMs = 0;
@@ -33,6 +49,7 @@ let frameSamples = 0;
 let warmupFrames = 30;
 let strokeMap;
 let normalMap;
+let toonRampTexture;
 const techniqueInfo = {
   baseline: ['Baseline', 'The saved Persian fur study, unchanged.'],
   A: ['A · Sculpted locks', 'Large, soft volumetric locks define coat silhouette and overlap.'],
@@ -40,6 +57,7 @@ const techniqueInfo = {
   C: ['C · Geometry + paint', 'Macro locks shape the outline; the CanvasTexture adds internal strokes.'],
   D: ['D · Geometry + normal', 'Sculpted locks with lighting responsive stroke relief from a normal map.'],
   E: ['E · Lightweight hybrid', 'Sparse silhouette locks, painted strokes, and subtle normal relief.'],
+  F: ['F · Persian coat flow', 'Region-aware fur layers and directional streaks across cheeks, ruff, body, legs, and tail.'],
 };
 
 function createStrokeMaps() {
@@ -255,11 +273,184 @@ function addGeometryLocks(root, meshes, technique) {
   }
 }
 
+function toonGradient() {
+  const data = new Uint8Array([142,142,142,255, 164,164,164,255, 184,184,184,255, 202,202,202,255, 219,219,219,255, 234,234,234,255, 246,246,246,255, 255,255,255,255]);
+  const gradient = new THREE.DataTexture(data, 8, 1, THREE.RGBAFormat);
+  gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
+  gradient.needsUpdate = true;
+  return gradient;
+}
+
+function addSculpturalPanels(root, meshes) {
+  const positions = [], colors = [], indices = [];
+  const panelRows = 11, panelColumns = 11;
+  const raycaster = new THREE.Raycaster();
+  const inward = new THREE.Vector3();
+  const parentLocal = new THREE.Vector3();
+  const rng = (seedValue) => {
+    let seed = seedValue >>> 0;
+    return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  };
+  const collect = (mesh) => {
+    const geometry = mesh.geometry, pos = geometry.getAttribute('position'), index = geometry.index;
+    const triangles = [];
+    const triIndex = (i) => index ? index.getX(i) : i;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), center = new THREE.Vector3();
+    for (let i = 0, n = index ? index.count : pos.count; i < n; i += 3) {
+      const ids = [triIndex(i), triIndex(i + 1), triIndex(i + 2)];
+      a.fromBufferAttribute(pos, ids[0]); b.fromBufferAttribute(pos, ids[1]); c.fromBufferAttribute(pos, ids[2]);
+      center.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+      if (isTarget(mesh, center)) triangles.push({ ids, center: center.clone() });
+    }
+    return { pos, normal: geometry.getAttribute('normal'), triangles };
+  };
+  const sources = meshes.map((mesh) => ({ mesh, ...collect(mesh) }));
+  let panelIndex = 0;
+  const emitPanel = (source, targetX, targetY, sizeScale, seedValue) => {
+    const { mesh, pos, normal, triangles } = source;
+    if (!triangles.length) return;
+    mesh.updateWorldMatrix(true, false);
+    const parent = mesh.parent || root;
+    const tri = triangles.reduce((best, candidate) => {
+      const dx = (candidate.center.x - targetX) / (mesh.name === 'Body' ? 0.12 : 0.035);
+      const dy = (candidate.center.y - targetY) / (mesh.name === 'Body' ? 0.14 : 0.09);
+      const score = dx * dx + dy * dy - Math.max(0, candidate.center.z) * 0.25;
+      return !best || score < best.score ? { ...candidate, score } : best;
+    }, null);
+    const random = rng(seedValue);
+    const w0 = 0.55 + random() * 0.2, w1 = 0.16 + random() * 0.18, w2 = 1 - w0 - w1;
+    const point = new THREE.Vector3(), nrm = new THREE.Vector3();
+    const weights = [w0, w1, w2];
+    for (let i = 0; i < 3; i++) {
+      point.addScaledVector(new THREE.Vector3().fromBufferAttribute(pos, tri.ids[i]), weights[i]);
+      if (normal) nrm.addScaledVector(new THREE.Vector3().fromBufferAttribute(normal, tri.ids[i]), weights[i]);
+    }
+    if (nrm.lengthSq() < 1e-6) nrm.set(0, 0, 1);
+    nrm.normalize();
+    const down = new THREE.Vector3(0, -1, mesh.name === 'Body' ? 0.13 : 0);
+    down.addScaledVector(nrm, -down.dot(nrm)).normalize();
+    if (down.lengthSq() < 1e-5) down.set(0, -1, 0);
+    const across = new THREE.Vector3().crossVectors(nrm, down).normalize();
+    const isChest = mesh.name === 'Body';
+    const baseLength = (isChest ? 0.112 : 0.052) * state.panelLength;
+    const baseWidth = (isChest ? 0.13 : 0.028) * state.panelWidth * sizeScale;
+    const ridge = 0.006 * state.panelThickness;
+    const first = positions.length / 3;
+    const waveFrequency = 0.75 + random() * 0.75;
+    const wavePhase = random() * Math.PI * 2;
+    const tipCenter = (random() - 0.5) * 0.4;
+    const variation = Array.from({ length: panelColumns + 1 }, (_, col) => {
+      const a = col / panelColumns * 2 - 1;
+      const wave = Math.sin((a + 1) * Math.PI * waveFrequency + wavePhase);
+      const tipPeak = Math.exp(-(((a - tipCenter) / 0.24) ** 2));
+      return { a, tip: 1 + 0.075 * state.edgeIrregularity * wave + 0.09 * state.tipSharpness * tipPeak };
+    });
+    const panelOffset = panelIndex++ * state.panelOverlap * 0.0035;
+    for (let row = 0; row <= panelRows; row++) {
+      const t = row / panelRows;
+      for (const { a, tip } of variation) {
+        const widthProfile = 0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, t * 0.75));
+        const lateral = a * baseWidth * widthProfile * 0.5;
+        const along = baseLength * t * (t > 0.78 ? 1 + (tip - 1) * THREE.MathUtils.smoothstep(t, 0.78, 1) : 1);
+        const bend = baseLength * state.panelCurvature * 0.16 * Math.sin(Math.PI * t) * (isChest ? Math.sign(targetX || 1) : 1);
+        const crown = ridge * (0.24 + 0.76 * Math.sin(Math.PI * t)) * (1 - a * a * 0.7);
+        const candidate = point.clone().addScaledVector(down, along).addScaledVector(across, lateral + bend);
+        const worldNormal = nrm.clone().transformDirection(mesh.matrixWorld).normalize();
+        const worldCandidate = mesh.localToWorld(candidate.clone());
+        raycaster.set(worldCandidate.clone().addScaledVector(worldNormal, 0.1), inward.copy(worldNormal).negate());
+        raycaster.near = 0;
+        raycaster.far = 0.28;
+        const hit = raycaster.intersectObject(mesh, false)[0];
+        let vertex;
+        if (hit) {
+          const surface = parent.worldToLocal(hit.point.clone());
+          const surfaceNormal = (hit.face?.normal || nrm).clone().transformDirection(mesh.matrixWorld);
+          parentLocal.copy(surface).addScaledVector(surfaceNormal, 0.0012 + panelOffset + crown);
+          vertex = parentLocal.clone();
+        } else {
+          vertex = candidate.addScaledVector(nrm, 0.0012 + panelOffset + crown);
+        }
+        positions.push(vertex.x, vertex.y, vertex.z);
+        const brush = Math.pow(Math.max(0, Math.cos(a * 5.4 + 0.16 * Math.sin(t * 5 + seedValue))), 16);
+        const tone = 0.93 + 0.055 * t + 0.018 * Math.cos(a * Math.PI) - 0.045 * brush;
+        colors.push(tone, tone * 0.99, tone * 0.965);
+      }
+    }
+    for (let row = 0; row < panelRows; row++) {
+      for (let col = 0; col < panelColumns; col++) {
+        const a = first + row * (panelColumns + 1) + col;
+        const b = a + 1, c = a + panelColumns + 1, d = c + 1;
+        // Across × down points inward on this Y-up, +Z-facing cat; reverse the
+        // winding so the panel's sculpted normals face outward by default.
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+  };
+
+  const body = sources.find((source) => source.mesh.name === 'Body');
+  if (body) {
+    const count = Math.round(THREE.MathUtils.clamp(state.chestPanelCount, 3, 5));
+    const layerStep = THREE.MathUtils.lerp(0.045, 0.014, THREE.MathUtils.clamp(state.panelOverlap / 1.5, 0, 1));
+    for (let i = 0; i < count; i++) {
+      const stagger = (i % 2 ? -1 : 1) * (0.006 + 0.004 * (i % 3));
+      emitPanel(body, stagger, 0.294 - i * layerStep, 0.9 + 0.1 * rng(i + 19)(), 91 + i * 17);
+    }
+  }
+  const legs = sources.filter((source) => /^Leg_/.test(source.mesh.name));
+  const perLeg = Math.round(THREE.MathUtils.clamp(state.legPanelCount, 1, 3));
+  for (const leg of legs) {
+    const x = leg.mesh.geometry.getAttribute('position');
+    const bounds = new THREE.Box3().setFromBufferAttribute(x);
+    for (let i = 0; i < perLeg; i++) {
+      const layerStep = THREE.MathUtils.lerp(0.075, 0.028, THREE.MathUtils.clamp(state.panelOverlap / 1.5, 0, 1));
+      emitPanel(leg, (bounds.min.x + bounds.max.x) * 0.5, bounds.max.y * 0.82 - i * layerStep, 0.78 + 0.1 * i, 271 + panelIndex * 19);
+    }
+  }
+  if (!positions.length) return 0;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  toonRampTexture ||= toonGradient();
+  const mat = new THREE.MeshToonMaterial({ vertexColors: true, color: 0xf4efe8, gradientMap: toonRampTexture, side: THREE.DoubleSide });
+  const panels = new THREE.Mesh(geometry, mat);
+  panels.name = 'F_Layered_Sculptural_Fur_Panels';
+  panels.userData.furTechnique = 'opaque batched layered sculptural panels';
+  panels.userData.panelCount = panelIndex;
+  panels.userData.triangles = indices.length / 3;
+  root.add(panels);
+  return indices.length / 3;
+}
+
 function setTargetRegionsVisible(root, visible) {
   root.traverse((object) => {
     if (!object.isMesh) return;
     if (object.name === 'BodyBib_LayeredClumps' || /^LegFur_(FL|FR|BL|BR)$/.test(object.name)) object.visible = visible;
   });
+}
+
+function furVariantDefaults() {
+  return {
+    ...DEFAULTS,
+    fluff: state.coatVolume,
+    wisps: state.wisps,
+    furStreakAmount: state.furStreakAmount,
+    furStreakLength: state.furStreakLength,
+    furStreakChunkSize: state.furChunkSize,
+    furStreakContrast: state.furContrast,
+    coatStreakStrengthScale: state.streakShading,
+    coatDetailScale: state.coatDetailScale,
+    chestFurLayerCount: state.chestLayerCount,
+    chestFurChunkSize: state.chestChunkSize,
+    chestFurOverlap: state.chestOverlap,
+    chestFurFlowSpread: state.chestFlowSpread,
+    chestFurVDepth: state.chestVDepth,
+    cheekFurAmount: state.cheekPanelAmount,
+    neckFurAmount: state.neckPanelAmount,
+    bodyFurAmount: state.bodyPanelAmount,
+    tailFurAmount: state.tailPanelAmount,
+  };
 }
 
 function disposeObject(root) {
@@ -274,6 +465,7 @@ function disposeObject(root) {
 
 function rebuild() {
   const start = performance.now();
+  let experimentFailure = '';
   if (catGroup) { scene.remove(catGroup); disposeObject(catGroup); }
   catGroup = new THREE.Group();
   catGroup.name = 'CADS_Fur_Lab_Study_Persian';
@@ -281,15 +473,30 @@ function rebuild() {
   for (let i = 0; i < state.cats; i++) {
     for (let j = 0; j < perGroup; j++) {
       const experiment = !state.compare || j === 1;
-      const cat = buildPersianCat(DEFAULTS);
+      const cat = buildPersianCat(experiment && state.technique === 'F' ? furVariantDefaults() : DEFAULTS);
       cat.name = `${experiment && state.technique !== 'baseline' ? state.technique : 'Baseline'}_${i + 1}`;
       cat.position.x = (i - (state.cats - 1) / 2) * 0.82 + (state.compare ? (j === 0 ? -0.22 : 0.22) : 0);
       catGroup.add(cat);
       if (experiment && state.technique !== 'baseline') {
         const targets = eligibleMeshes(cat);
-        setTargetRegionsVisible(cat, false);
-        addGeometryLocks(cat, targets, state.technique);
-        addPaintAndNormalPatches(cat, targets, state.technique);
+        try {
+          if (state.technique === 'F') {
+            // F tunes the duplicate model's native region-aware coat system;
+            // keep its connected fur geometry on cheeks, chest, legs, and tail.
+          } else {
+            setTargetRegionsVisible(cat, false);
+            addGeometryLocks(cat, targets, state.technique);
+            addPaintAndNormalPatches(cat, targets, state.technique);
+          }
+        } catch (error) {
+          console.error(`${state.technique} experiment rebuild failed:`, error);
+          experimentFailure = `${state.technique} rebuild failed: ${error.message}`;
+          try {
+            setTargetRegionsVisible(cat, true);
+          } catch (restoreError) {
+            console.error('Could not restore the baseline coat:', restoreError);
+          }
+        }
       }
     }
   }
@@ -297,22 +504,25 @@ function rebuild() {
   setView(state.view);
   buildMs = performance.now() - start;
   document.querySelector('#techName').textContent = techniqueInfo[state.technique][0];
-  document.querySelector('#techDescription').textContent = techniqueInfo[state.technique][1];
+  document.querySelector('#techDescription').textContent = experimentFailure || techniqueInfo[state.technique][1];
   frameSamples = 0;
   cpuFrameMs = 0;
   warmupFrames = 30;
   document.querySelector('#comparison').checked = state.compare;
   document.querySelector('#lockControls').hidden = !['A', 'C', 'D', 'E'].includes(state.technique);
+  document.querySelector('#panelControls').hidden = state.technique !== 'F';
   updateMetrics();
 }
 
 function updateMetrics() {
-  let tris = 0, geometries = new Set(), materialCount = new Set(), textures = new Set(), texMemory = 0;
+  let tris = 0, methodTris = 0, methodDraws = 0, geometries = new Set(), materialCount = new Set(), textures = new Set(), texMemory = 0;
   if (catGroup) catGroup.traverse((o) => {
     if (!o.isMesh || !o.visible) return;
     const g = o.geometry;
     geometries.add(g);
-    tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    const objectTris = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    tris += objectTris;
+    if (o.userData.furTechnique) { methodTris += objectTris; methodDraws++; }
     for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
       materialCount.add(m);
       for (const key of ['map', 'normalMap']) {
@@ -325,7 +535,7 @@ function updateMetrics() {
   const calls = renderer.info.render.calls;
   const dpr = renderer.getPixelRatio();
   const totalCats = state.cats * (state.compare ? 2 : 1);
-  const stats = `Triangles ${Math.round(tris).toLocaleString()} · draw calls ${calls} · CPU frame ${frameSamples ? (cpuFrameMs / frameSamples).toFixed(2) : 'warming'} ms · build ${buildMs.toFixed(0)} ms · textures ~${(texMemory / 1024).toFixed(0)} KiB · DPR ${dpr} · ${totalCats} cat(s)`;
+  const stats = `Triangles ${Math.round(tris).toLocaleString()} · fur add-on ${Math.round(methodTris).toLocaleString()} tris/${methodDraws} mesh · draw calls ${calls} · CPU frame ${frameSamples ? (cpuFrameMs / frameSamples).toFixed(2) : 'warming'} ms · build ${buildMs.toFixed(0)} ms · textures ~${(texMemory / 1024).toFixed(0)} KiB · DPR ${dpr} · ${totalCats} cat(s)`;
   document.querySelector('#metrics').textContent = stats;
 }
 
@@ -338,13 +548,25 @@ function setView(name) {
   };
   const [x, y, z] = views[name];
   controls.target.set(0, 0.19, -0.04);
-  const distanceScale = state.cats > 1 ? 1 + (state.cats - 1) * 0.72 : (state.compare ? 1.9 : 1);
+  const distanceScale = state.cats > 1 ? 1 + (state.cats - 1) * 1.15 : (state.compare ? 1.9 : 1);
   camera.position.set(x * distanceScale, 0.19 + (y - 0.19) * distanceScale, -0.04 + (z + 0.04) * distanceScale);
   camera.lookAt(controls.target);
   controls.update();
 }
 
-document.querySelector('#technique').addEventListener('change', (event) => { state.technique = event.target.value; rebuild(); });
+document.querySelector('#technique').addEventListener('change', (event) => {
+  state.technique = event.target.value;
+  try {
+    rebuild();
+  } catch (error) {
+    console.error('Fur Lab rebuild failed:', error);
+    setTargetRegionsVisible(catGroup, true);
+    if (catGroup && catGroup.parent !== scene) scene.add(catGroup);
+    document.querySelector('#techName').textContent = techniqueInfo[state.technique][0];
+    document.querySelector('#techDescription').textContent = `Preview error: ${error.message}`;
+    updateMetrics();
+  }
+});
 document.querySelector('#cats').addEventListener('change', (event) => { state.cats = Number(event.target.value); rebuild(); });
 document.querySelector('#comparison').addEventListener('change', (event) => { state.compare = event.target.checked; rebuild(); });
 document.querySelector('#lockCount').addEventListener('input', (event) => {
@@ -357,6 +579,15 @@ document.querySelector('#lockScale').addEventListener('input', (event) => {
   document.querySelector('#lockScaleValue').textContent = state.lockScale.toFixed(2);
   if (['A', 'C', 'D', 'E'].includes(state.technique)) rebuild();
 });
+for (const id of ['cheekPanelAmount', 'neckPanelAmount', 'bodyPanelAmount', 'tailPanelAmount', 'chestLayerCount', 'chestChunkSize', 'furStreakLength', 'furChunkSize', 'chestFlowSpread', 'chestOverlap', 'chestVDepth', 'coatVolume', 'wisps', 'furStreakAmount', 'furContrast', 'streakShading', 'coatDetailScale']) {
+  const input = document.querySelector(`#${id}`);
+  const output = document.querySelector(`#${id}Value`);
+  input.addEventListener('input', () => { output.textContent = Number(input.value).toFixed(id.includes('Count') ? 0 : 2); });
+  input.addEventListener('change', () => {
+    state[id] = Number(input.value);
+    if (state.technique === 'F') rebuild();
+  });
+}
 document.querySelector('#dpr').addEventListener('change', (event) => {
   state.dpr = Number(event.target.value); renderer.setPixelRatio(state.dpr); renderer.setSize(innerWidth, innerHeight); rebuild();
 });

@@ -17,8 +17,8 @@
   label { display:grid; gap:3px; font-weight:600; }
   select,button { width:100%; min-height:30px; border:1px solid var(--line); border-radius:6px; background:#fffdf8; color:var(--ink); font:inherit; padding:4px 7px; }
   #views { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }
-  #reference { display:flex; align-items:center; gap:8px; margin-top:7px; font-size:11px; }
-  #reference img { width:66px; height:66px; object-fit:cover; object-position:center; border:1px solid var(--line); border-radius:5px; }
+  #reference { display:flex; align-items:center; gap:6px; margin-top:7px; font-size:11px; }
+  #reference img { width:58px; height:66px; object-fit:cover; object-position:center; border:1px solid var(--line); border-radius:5px; }
   #metrics { position:fixed; z-index:2; left:12px; bottom:12px; max-width:min(760px,calc(100vw - 360px)); padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--panel); font-variant-numeric:tabular-nums; }
   .note { font-size:11px; opacity:.72; }
   @media(max-width:700px) {
@@ -47,7 +47,12 @@
   <h1>CADS Stylized Fur R&amp;D</h1>
   <div id="techName">Baseline</div>
   <p id="techDescription">The saved Persian fur study, unchanged.</p>
-  <div id="reference"><img src="./references/cads-cat-convepts-2.webp" alt="Fur flow concept art"><span>Reference: chest and leg regions only · same Persian morphology and fixed studio lighting</span></div>
+  <div id="reference">
+    <img src="./references/gemini-persian-reference.jpg" alt="Primary reference: Persian cat concept sheet">
+    <img src="./references/cads-cat-convepts-2.webp" alt="Secondary reference: directional cat coat flow">
+    <img src="./references/bear-mane-full.png" alt="Secondary reference: layered clump construction">
+    <span>Primary: Persian coat silhouette and flow. Secondary: sculpted clump layering technique.</span>
+  </div>
 </section>
 <section id="controls" aria-label="Experiment controls">
   <label>Fur technique
@@ -58,6 +63,7 @@
       <option value="C">C · Geometry + paint</option>
       <option value="D">D · Geometry + normal map</option>
       <option value="E">E · Lightweight hybrid</option>
+      <option value="F" selected>F · Persian coat flow</option>
     </select>
   </label>
   <div id="views">
@@ -77,12 +83,65 @@
       <input id="lockScale" type="range" min="0.5" max="1.8" step="0.05" value="0.8">
     </label>
   </div>
+  <div id="panelControls" hidden>
+    <label>Cheek coat <output id="cheekPanelAmountValue">1.10</output>
+      <input id="cheekPanelAmount" type="range" min="0" max="2" step="0.05" value="1.1">
+    </label>
+    <label>Neck coat <output id="neckPanelAmountValue">1.00</output>
+      <input id="neckPanelAmount" type="range" min="0" max="2" step="0.05" value="1">
+    </label>
+    <label>Body coat <output id="bodyPanelAmountValue">1.50</output>
+      <input id="bodyPanelAmount" type="range" min="0" max="2" step="0.05" value="1.5">
+    </label>
+    <label>Tail coat <output id="tailPanelAmountValue">1.00</output>
+      <input id="tailPanelAmount" type="range" min="0" max="2" step="0.05" value="1">
+    </label>
+    <label>Chest fur layers <output id="chestLayerCountValue">8</output>
+      <input id="chestLayerCount" type="range" min="2" max="10" step="1" value="8">
+    </label>
+    <label>Streak length <output id="furStreakLengthValue">1.65</output>
+      <input id="furStreakLength" type="range" min="0.35" max="2.5" step="0.05" value="1.65">
+    </label>
+    <label>Body/tail clump size <output id="furChunkSizeValue">1.00</output>
+      <input id="furChunkSize" type="range" min="0.5" max="5" step="0.05" value="1">
+    </label>
+    <label>Chest clump size <output id="chestChunkSizeValue">2.50</output>
+      <input id="chestChunkSize" type="range" min="0.5" max="5" step="0.05" value="2.5">
+    </label>
+    <label>Chest flow spread <output id="chestFlowSpreadValue">0.28</output>
+      <input id="chestFlowSpread" type="range" min="0" max="0.8" step="0.025" value="0.275">
+    </label>
+    <label>Chest layer overlap <output id="chestOverlapValue">0.68</output>
+      <input id="chestOverlap" type="range" min="0.3" max="1.5" step="0.025" value="0.675">
+    </label>
+    <label>Chest V depth <output id="chestVDepthValue">1.15</output>
+      <input id="chestVDepth" type="range" min="0" max="1.15" step="0.025" value="1.15">
+    </label>
+    <label>Coat volume <output id="coatVolumeValue">1.25</output>
+      <input id="coatVolume" type="range" min="0" max="2" step="0.05" value="1.25">
+    </label>
+    <label>Wisps <output id="wispsValue">0.25</output>
+      <input id="wisps" type="range" min="0" max="2" step="0.05" value="0.25">
+    </label>
+    <label>Streak amount <output id="furStreakAmountValue">2.00</output>
+      <input id="furStreakAmount" type="range" min="0" max="2" step="0.05" value="2">
+    </label>
+    <label>Streak contrast <output id="furContrastValue">0.65</output>
+      <input id="furContrast" type="range" min="0" max="0.65" step="0.025" value="0.65">
+    </label>
+    <label>Streak shading <output id="streakShadingValue">1.50</output>
+      <input id="streakShading" type="range" min="0.5" max="2.5" step="0.05" value="1.5">
+    </label>
+    <label>Fur line density <output id="coatDetailScaleValue">1.35</output>
+      <input id="coatDetailScale" type="range" min="0.5" max="2" step="0.05" value="1.35">
+    </label>
+  </div>
   <label>Device pixel ratio
     <select id="dpr"><option value="1">1× (mobile baseline)</option><option value="1.5">1.5×</option><option value="2">2× (retina)</option></select>
   </label>
   <p class="note">CPU frame time measures render submission on this device. GPU time and mobile-device results require a physical-device run.</p>
 </section>
 <output id="metrics">Preparing baseline…</output>
-<script type="module" src="./fur_lab.js"></script>
+<script type="module" src="./fur_lab_mane.js?rev=region-coat-tuning-12"></script>
 </body>
 </html>

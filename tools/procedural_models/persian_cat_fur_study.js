@@ -476,7 +476,8 @@ function coatStreakColour(streaks, unit, point, normal) {
     periodic ? unit.y * 0.8 : unit.x * 0.1,
     streaks.seed + 113,
   );
-  const strength = Math.min(0.07, streaks.amount * amountScale * streaks.contrast * 0.07) * mask * continuity;
+  const strengthScale = streaks.strengthScale ?? 1;
+  const strength = Math.min(0.12, streaks.amount * amountScale * streaks.contrast * 0.07 * strengthScale) * mask * continuity;
   const tone = THREE.MathUtils.clamp(1 - strength * ridge, 0.88, 1.04);
   return streaks.base.clone().multiplyScalar(tone);
 }
@@ -1246,6 +1247,7 @@ export function buildPersianCat(params = {}) {
           amount: P.furStreakAmount,
           length: P.furStreakLength,
           contrast: P.furStreakContrast,
+          strengthScale: P.coatStreakStrengthScale ?? 1,
           base: new THREE.Color(P.furColour),
           seed,
           frequency,
@@ -1260,7 +1262,7 @@ export function buildPersianCat(params = {}) {
     const amountScale = P.furStreakAmount > 0 && regionAmount > 0
       ? Math.sqrt(P.furStreakAmount * regionAmount / 0.7)
       : 0;
-    const streakCount = Math.round(count * amountScale);
+    const streakCount = Math.round(count * amountScale * (P.coatDetailScale ?? 1));
     if (streakCount <= 0 || P.fluff <= 0 || P.furStreakContrast <= 0) return;
     const localRadius = strokeScale(spec);
     root.add(mesh(`${name}_SurfaceStreaks`, surfaceStrokeGeometry(spec, {
@@ -1280,7 +1282,7 @@ export function buildPersianCat(params = {}) {
     const localRadius = strokeScale(spec);
     const width = Math.min(radius * 2 * size, localRadius * widthScale);
     root.add(mesh(`${name}_FlameStreaks`, surfaceStrokeGeometry(spec, {
-      count: Math.round(count * Math.sqrt(P.furStreakAmount * regionAmount / 0.7)),
+      count: Math.round(count * Math.sqrt(P.furStreakAmount * regionAmount / 0.7) * (P.coatDetailScale ?? 1)),
       length: Math.min(maxLength * 0.82, length * P.fluff * P.furStreakLength, localRadius * lengthRadiusScale * 0.82),
       width,
       relief: Math.min(0.0065, width * 0.18) * reliefScale,
@@ -1535,7 +1537,7 @@ export function buildPersianCat(params = {}) {
   };
   root.add(mesh('Body', furBlob(bodySpec), streakMaterial(bodySpec.streaks)));
   addDirectionalLocks('Body', bodySpec, {
-    count: 24, length: 0.026, radius: 0.0025,
+    count: 32, length: 0.026, radius: 0.0025,
     regionAmount: P.bodyFurAmount,
     flowDir: (u) => new THREE.Vector3(0, -0.72, -0.69)
       .lerp(new THREE.Vector3(0, -1, 0.04), chestFurMask(u)),
@@ -1545,8 +1547,8 @@ export function buildPersianCat(params = {}) {
       || (u.z < -0.48 && Math.abs(u.x) > 0.34 && p.y < lift + 0.12),
   });
   addFlameStreaks('Body', bodySpec, {
-    count: 12, length: 0.1, radius: 0.014,
-    maxLength: 0.085, lengthRadiusScale: 0.78, widthScale: 0.75,
+    count: 20, length: 0.1, radius: 0.008,
+    maxLength: 0.085, lengthRadiusScale: 0.78, widthScale: 0.6,
     regionAmount: P.bodyFurAmount,
     minAmp: 0.55,
     flowDir: (u, p) => new THREE.Vector3(Math.sign(p.x) * 0.24, -0.68, -0.72),
@@ -1562,7 +1564,7 @@ export function buildPersianCat(params = {}) {
       layers: chestLayers,
       countPerLayer: chestClumpsPerLayer,
       length: Math.min(0.075, 0.046 * P.fluff * P.furStreakLength * P.ruffDrop),
-      width: Math.min(0.016 * P.furStreakChunkSize, strokeScale(bodySpec) * 0.32),
+      width: Math.min(0.016 * (P.chestFurChunkSize ?? P.furStreakChunkSize), strokeScale(bodySpec) * 0.32),
       overlap: P.chestFurOverlap,
       flowSpread: P.chestFurFlowSpread,
       rootShade: P.furRootShade,
@@ -1581,7 +1583,7 @@ export function buildPersianCat(params = {}) {
     root.add(chestLocks);
   }
   addDirectionalLocks('BodyBelly', bodySpec, {
-    count: 8, length: 0.022, radius: 0.0024,
+    count: 10, length: 0.022, radius: 0.0024,
     regionAmount: P.bellyFurAmount,
     flowDir: new THREE.Vector3(0, -1, -0.08),
     minAmp: 0.45,
@@ -1591,8 +1593,8 @@ export function buildPersianCat(params = {}) {
       || (u.z < -0.48 && Math.abs(u.x) > 0.34 && p.y < lift + 0.12),
   });
   addFlameStreaks('BodyBelly', bodySpec, {
-    count: 3, length: 0.05, radius: 0.009,
-    maxLength: 0.045, lengthRadiusScale: 0.54, widthScale: 0.62,
+    count: 5, length: 0.05, radius: 0.006,
+    maxLength: 0.045, lengthRadiusScale: 0.54, widthScale: 0.48,
     regionAmount: P.bellyFurAmount,
     minAmp: 0.55,
     minY: lift + 0.005,
