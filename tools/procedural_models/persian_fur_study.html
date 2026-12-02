@@ -353,6 +353,10 @@ for (const name of Object.keys(VIEWS)) {
   b.onclick = () => setView(name);
   document.getElementById('views').appendChild(b);
 }
+const furLabButton = document.createElement('button');
+furLabButton.textContent = 'Fur R&D Lab';
+furLabButton.onclick = () => { window.location.href = './fur_lab.html'; };
+document.getElementById('views').appendChild(furLabButton);
 
 async function exportGlb() {
   const exporter = new GLTFExporter();

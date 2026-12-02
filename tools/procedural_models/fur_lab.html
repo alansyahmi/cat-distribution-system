@@ -3,19 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CADS Fur Lab</title>
+<title>CADS Stylized Fur R&amp;D</title>
 <style>
-  :root { color-scheme: light; --paper: #f6efdf; --ink: #4a3c36; --panel: #fffaf0; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; }
-  canvas { display: block; }
-  #heading { position: fixed; z-index: 2; top: 14px; left: 16px; pointer-events: none; }
-  #heading h1 { margin: 0; font-size: 18px; font-weight: 650; }
-  #heading p { margin: 2px 0; opacity: .72; }
-  #status { position: fixed; left: 14px; bottom: 12px; z-index: 2; padding: 5px 8px; border-radius: 6px; background: #fffaf0cc; }
-  #buttons { position: fixed; left: 14px; top: 78px; z-index: 2; display: flex; gap: 6px; flex-wrap: wrap; max-width: min(520px, 55vw); }
-  button { font: inherit; color: var(--ink); padding: 6px 10px; border: 1px solid #66574c55; border-radius: 7px; background: #fffaf0ed; cursor: pointer; }
-  button:hover { background: white; }
-  .lil-gui { --width: 300px; --background-color: #fffaf0ee; --text-color: #4a3c36; --title-background-color: #e8ddcd; --widget-color: #d7c6af; --hover-color: #cbb79e; --focus-color: #9b7156; --number-color: #7a503d; --string-color: #7a503d; }
+  :root { color-scheme: light; --paper:#f6efdf; --ink:#493d37; --panel:#fffaf0ed; --line:#705e5140; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; width:100%; height:100%; overflow:hidden; background:var(--paper); color:var(--ink); font:13px/1.4 system-ui,sans-serif; }
+  #view { display:block; width:100%; height:100%; }
+  #heading { position:fixed; z-index:2; top:12px; left:14px; width:min(410px,calc(100vw - 370px)); padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:var(--panel); backdrop-filter:blur(8px); }
+  h1 { margin:0; font-size:17px; line-height:1.2; }
+  #techName { margin-top:6px; font-weight:700; }
+  #techDescription { margin:1px 0 0; opacity:.78; }
+  #controls { position:fixed; top:12px; right:12px; z-index:3; display:grid; gap:8px; width:320px; max-height:calc(100vh - 24px); overflow:auto; padding:10px; border:1px solid var(--line); border-radius:9px; background:var(--panel); backdrop-filter:blur(8px); }
+  label { display:grid; gap:3px; font-weight:600; }
+  select,button { width:100%; min-height:30px; border:1px solid var(--line); border-radius:6px; background:#fffdf8; color:var(--ink); font:inherit; padding:4px 7px; }
+  #views { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }
+  #reference { display:flex; align-items:center; gap:8px; margin-top:7px; font-size:11px; }
+  #reference img { width:66px; height:66px; object-fit:cover; object-position:center; border:1px solid var(--line); border-radius:5px; }
+  #metrics { position:fixed; z-index:2; left:12px; bottom:12px; max-width:min(760px,calc(100vw - 360px)); padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--panel); font-variant-numeric:tabular-nums; }
+  .note { font-size:11px; opacity:.72; }
+  @media(max-width:700px) {
+    #heading { width:calc(100vw - 24px); top:8px; left:8px; }
+    #controls { top:auto; bottom:48px; right:8px; width:190px; max-height:45vh; }
+    #metrics { left:8px; bottom:8px; max-width:calc(100vw - 214px); font-size:10px; }
+    #reference { display:none; }
+  }
+  @media(min-width:701px) and (max-width:850px) {
+    #controls { width:210px; }
+    #heading { width:calc(100vw - 245px); }
+    #metrics { max-width:calc(100vw - 235px); }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -26,12 +42,47 @@
 </script>
 </head>
 <body>
-<div id="heading"><h1>CADS Fur Lab</h1><p>Standalone coat prototype · Persian cloud preset</p></div>
-<div id="buttons">
-  <button id="viewFront">Front</button><button id="viewThreeQuarter">Three-quarter</button><button id="viewSide">Side</button>
-  <button id="save">Save lab GLB</button>
-</div>
-<div id="status">Building the fur prototype…</div>
+<canvas id="view"></canvas>
+<section id="heading">
+  <h1>CADS Stylized Fur R&amp;D</h1>
+  <div id="techName">Baseline</div>
+  <p id="techDescription">The saved Persian fur study, unchanged.</p>
+  <div id="reference"><img src="./references/cads-cat-convepts-2.webp" alt="Fur flow concept art"><span>Reference: chest and leg regions only · same Persian morphology and fixed studio lighting</span></div>
+</section>
+<section id="controls" aria-label="Experiment controls">
+  <label>Fur technique
+    <select id="technique">
+      <option value="baseline">Baseline · saved implementation</option>
+      <option value="A">A · Sculpted geometry</option>
+      <option value="B">B · Painted fur texture</option>
+      <option value="C">C · Geometry + paint</option>
+      <option value="D">D · Geometry + normal map</option>
+      <option value="E">E · Lightweight hybrid</option>
+    </select>
+  </label>
+  <div id="views">
+    <button id="viewFront">Front</button><button id="viewThreeQuarter">Three-quarter</button>
+    <button id="viewSide">Side</button><button id="viewRear">Rear</button>
+    <button id="capture">Save view PNG</button>
+  </div>
+  <label>Visible cats
+    <select id="cats"><option value="1">1 cat</option><option value="2">2 cats</option><option value="4">4 cats</option></select>
+  </label>
+  <label style="display:flex;align-items:center;gap:7px"><input id="comparison" type="checkbox" style="width:auto;min-height:0"> Show baseline beside experiment</label>
+  <div id="lockControls" hidden>
+    <label>Geometry lock count <output id="lockCountValue">20</output>
+      <input id="lockCount" type="range" min="8" max="72" step="1" value="20">
+    </label>
+    <label>Geometry lock size <output id="lockScaleValue">0.80</output>
+      <input id="lockScale" type="range" min="0.5" max="1.8" step="0.05" value="0.8">
+    </label>
+  </div>
+  <label>Device pixel ratio
+    <select id="dpr"><option value="1">1× (mobile baseline)</option><option value="1.5">1.5×</option><option value="2">2× (retina)</option></select>
+  </label>
+  <p class="note">CPU frame time measures render submission on this device. GPU time and mobile-device results require a physical-device run.</p>
+</section>
+<output id="metrics">Preparing baseline…</output>
 <script type="module" src="./fur_lab.js"></script>
 </body>
 </html>
