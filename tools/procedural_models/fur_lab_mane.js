@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { buildPersianCat, DEFAULTS } from './persian_cat_fur_study.js';
+import { addPersianManeG, disposePersianManeGTextures, isolateGBaseCoat } from './persian_cat_mane_g.js';
 
 const canvas = document.querySelector('#view');
 window.addEventListener('error', (event) => {
@@ -43,9 +45,9 @@ const state = {
   coatDetailScale: 1.35,
   maneSideWrap: 73, maneSideTuck: 2.5, maneSideRise: 5.25,
   maneOuterRootReach: 92, maneSideBlendStart: 48,
-  maneDrop: 1, maneCenterVDepth: 1.25, maneTipCount: 14,
-  maneTipWidth: 1.15, maneTipSharpness: 0.72, maneRootHeight: 0, manePuff: 0.05,
-  manePaintContrast: 1,
+  maneDrop: 1, maneCenterVDepth: 1.25, maneTipCount: 14, maneTipTaper: 1,
+  maneTipWidth: 1.15, maneTipSharpness: 0.72, maneTipNaturalness: 0.65, maneRootHeight: 0, manePuff: 0.05,
+  manePaintContrast: 0.05, furTipSketchInk: 0.65,
   manePalette: 'persian', maneLockColor: '#c6b9aa', maneShadowColor: '#786d65', maneHighlightColor: '#fbf5ec',
   maneUpperRow: true, maneUpperRowSize: 0.55, maneRowOverlap: 0.35, maneUpperRowPuff: 0.05,
   jStrokeDensity: 1.1, jStrokeLength: 1.05, jShadeContrast: 1.15, jInkStrength: 1.2, jLighting: 0.9,
@@ -70,7 +72,6 @@ let normalMap;
 let toonRampTexture;
 let jToonRampTexture;
 let jCoatTexture;
-const gManeTextures = new Map();
 const techniqueInfo = {
   baseline: ['Baseline', 'The saved Persian fur study, unchanged.'],
   A: ['A · Sculpted locks', 'Large, soft volumetric locks define coat silhouette and overlap.'],
@@ -653,383 +654,6 @@ function addSculpturalPanels(root, meshes) {
   return indices.length / 3;
 }
 
-function buildDirectChestMane(cat, params = DEFAULTS, layer = {}) {
-  // One flat chest sheet; its top edge has seven pointed roots that sew into
-  // sampled points along the neck/chest seam, and its lower edge has many mane tips.
-  const body = cat.getObjectByName('Body');
-  if (!body) return null;
-  cat.updateWorldMatrix(true, false);
-  body.updateWorldMatrix(true, false);
-  const inverseRoot = cat.matrixWorld.clone().invert();
-  const bounds = new THREE.Box3().setFromObject(body).applyMatrix4(inverseRoot);
-  const center = bounds.getCenter(new THREE.Vector3());
-  const radii = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-  const head = cat.getObjectByName('Head');
-  const chin = cat.getObjectByName('Chin');
-  const neck = cat.getObjectByName('Neck');
-  const chinFill = cat.getObjectByName('ChinFill');
-  const neckBounds = neck ? new THREE.Box3().setFromObject(neck).applyMatrix4(inverseRoot) : bounds;
-  const chinBounds = chinFill ? new THREE.Box3().setFromObject(chinFill).applyMatrix4(inverseRoot) : neckBounds;
-  const neckTopY = chinFill ? chinBounds.max.y - 0.008 : neckBounds.max.y - 0.05;
-  const layerSize = THREE.MathUtils.clamp(layer.size ?? 1, 0.25, 1);
-  const layerDepthScale = THREE.MathUtils.clamp(layer.depthScale ?? layerSize, 0.2, 1.5);
-  const layerTipScale = THREE.MathUtils.clamp(layer.tipScale ?? layerSize, 0.25, 1);
-  const layerSurfaceOffset = Math.max(0, layer.surfaceOffset ?? 0);
-  const paintGroupSize = Math.max(2, Math.round(layer.paintGroupSize ?? 4));
-  const chestWidthRatio = (params.chestWidth ?? DEFAULTS.chestWidth) / DEFAULTS.chestWidth;
-  const chestDepthRatio = (params.chestDepth ?? DEFAULTS.chestDepth) / DEFAULTS.chestDepth;
-  const thetaSpan = THREE.MathUtils.clamp(
-    (params.maneSideWrap ?? 80) * Math.PI / 180 + (chestWidthRatio - 1) * 0.12,
-    1.1, 1.85,
-  ) * (0.78 + 0.22 * layerSize);
-  const sideTuckInset = Math.max(0, params.maneSideTuck ?? 2.5) / 100;
-  const sideRise = (params.maneSideRise ?? 4) / 100;
-  const baseOuterRootReach = THREE.MathUtils.clamp((params.maneOuterRootReach ?? 92) / 100, 0.8, 0.98);
-  const sideBlendStart = THREE.MathUtils.clamp((params.maneSideBlendStart ?? 48) / 100, 0.2, 0.75);
-  const maneDrop = (params.maneDrop ?? 1) * layerDepthScale;
-  const centerVDepth = params.maneCenterVDepth ?? 1;
-  const tipWidthScale = (params.maneTipWidth ?? 1) * layerSize;
-  const tipSharpness = params.maneTipSharpness ?? 0.72;
-  const manePuff = THREE.MathUtils.clamp(params.manePuff ?? 1, 0, 2);
-  const rootHeight = (params.maneRootHeight ?? 0) / 100;
-  // Raising the mane attaches it higher around the neck, so fan its seven
-  // seam roots farther toward the sides. Lower roots tuck in more narrowly.
-  const heightRootSpread = 0.06 * THREE.MathUtils.clamp(rootHeight / 0.05, -1, 1);
-  const outerRootReach = THREE.MathUtils.clamp(baseOuterRootReach + heightRootSpread, 0.8, 0.98);
-  const sideBlendEnd = Math.max(sideBlendStart + 0.03, outerRootReach);
-  const raycaster = new THREE.Raycaster();
-  const localOrigin = new THREE.Vector3();
-  const raycastSurfaceAt = (theta, y, targets) => {
-    const radial = new THREE.Vector3(Math.sin(theta), 0, Math.cos(theta));
-    localOrigin.set(center.x + radial.x * radii.x * 1.24, y, center.z + radial.z * radii.z * 1.24);
-    const origin = cat.localToWorld(localOrigin.clone());
-    const direction = new THREE.Vector3(
-      -radial.x / Math.max(1e-5, radii.x), 0,
-      -radial.z / Math.max(1e-5, radii.z),
-    ).normalize().transformDirection(cat.matrixWorld);
-    raycaster.set(origin, direction);
-    const hits = raycaster.intersectObjects(targets.filter(Boolean), false);
-    return hits.length ? cat.worldToLocal(hits[0].point.clone()) : null;
-  };
-  const surfaceAt = (theta, y, lift = 0.026, targetOverride = null) => {
-    const radial = new THREE.Vector3(Math.sin(theta), 0, Math.cos(theta));
-    // Keep the sheet ray-fitted to the chest morph, while letting G puff it
-    // away from that surface. One preserves today's clearance; zero hugs the
-    // chest with a tiny anti-z-fighting gap, and two doubles the lift.
-    const surfaceLift = lift > 0
-      ? Math.max(0.001, 0.002 + (lift - 0.002) * manePuff) + layerSurfaceOffset
-      : lift;
-    const targets = targetOverride ?? (y > center.y + radii.y * 0.16
-      ? [head, chin, chinFill, neck, body]
-      : y > center.y - radii.y * 0.04
-        ? [neck, body]
-        : [body]);
-    const hitPoint = raycastSurfaceAt(theta, y, targets);
-    // Keep the coat just clear of the base surface so it cannot disappear
-    // behind the neck/body or z-fight into a hollow-looking cutout.
-    if (hitPoint) return hitPoint.addScaledVector(radial, surfaceLift);
-    return new THREE.Vector3(center.x + radial.x * radii.x * 0.86, y, center.z + radial.z * radii.z * 0.98 + surfaceLift);
-  };
-  const acrossSteps = layer.resolutionX ?? 48, downSteps = layer.resolutionY ?? 18;
-  const baseTips = [
-    { x: -0.91, width: 0.115, depth: 0.32 }, { x: -0.73, width: 0.12, depth: 0.39 },
-    { x: -0.54, width: 0.11, depth: 0.43 }, { x: -0.35, width: 0.125, depth: 0.48 },
-    { x: -0.15, width: 0.115, depth: 0.54 }, { x: 0.05, width: 0.125, depth: 0.62 },
-    { x: 0.25, width: 0.115, depth: 0.56 }, { x: 0.45, width: 0.13, depth: 0.49 },
-    { x: 0.65, width: 0.11, depth: 0.43 }, { x: 0.83, width: 0.12, depth: 0.37 },
-    { x: 0.98, width: 0.09, depth: 0.29 },
-  ];
-  const tipCount = Math.round(THREE.MathUtils.clamp((params.maneTipCount ?? 11) * layerTipScale, 7, 15));
-  const tips = tipCount === baseTips.length ? baseTips : Array.from({ length: tipCount }, (_, index) => {
-    const at = index / (tipCount - 1) * (baseTips.length - 1);
-    const i = Math.floor(at), blend = at - i;
-    const a = baseTips[i], b = baseTips[Math.min(i + 1, baseTips.length - 1)];
-    return {
-      x: THREE.MathUtils.lerp(a.x, b.x, blend),
-      width: THREE.MathUtils.lerp(a.width, b.width, blend),
-      depth: THREE.MathUtils.lerp(a.depth, b.depth, blend),
-    };
-  });
-  const tipDepthAt = (across) => tips.reduce((depth, tip) => {
-    const point = Math.max(0, 1 - Math.abs(across - tip.x) / (tip.width * tipWidthScale));
-    const centerWeight = THREE.MathUtils.lerp(1, centerVDepth, 1 - Math.abs(across));
-    return Math.max(depth, tip.depth * maneDrop * centerWeight * chestDepthRatio * Math.pow(point, tipSharpness));
-  }, 0);
-  const sidePointY = center.y + radii.y * 0.12;
-  const sideTaperAt = (across) => THREE.MathUtils.smoothstep(Math.abs(across), 0.82, 1);
-  const upperYAt = (across) => {
-    const chestRootY = center.y + radii.y * (0.06 + 0.14 * chestDepthRatio);
-    return THREE.MathUtils.lerp(neckTopY, chestRootY, THREE.MathUtils.smoothstep(Math.abs(across), 0.12, 0.92)) + rootHeight;
-  };
-  const lowerYAt = (across) => THREE.MathUtils.lerp(
-    center.y - radii.y * (0.06 + tipDepthAt(across)), sidePointY, sideTaperAt(across),
-  );
-  // Seven seam attachment points make pointed roots; the gaps between them
-  // dip slightly so the neck edge reads as connected fur, not a straight cap.
-  const seamRootYAt = (across) => {
-    const baseY = upperYAt(across);
-    const sideBlend = THREE.MathUtils.smoothstep(Math.abs(across), sideBlendStart, sideBlendEnd);
-    return baseY + sideRise * sideBlend;
-  };
-  const anchorStart = (1 - outerRootReach) * 0.5;
-  const anchorEnd = 1 - anchorStart;
-  const anchorCount = 7, seamSteps = anchorCount - 1;
-  const seamSamples = Array.from({ length: anchorCount }, (_, i) => {
-    const u = anchorStart + (anchorEnd - anchorStart) * i / seamSteps;
-    const across = u * 2 - 1;
-    const sideRoot = Math.abs(across) > sideBlendStart;
-    // Side roots rise slightly into the neck/body join; central roots tuck
-    // under the chin. Both begin inside the coat.
-    return surfaceAt(across * thetaSpan, seamRootYAt(across), sideRoot ? -sideTuckInset : -0.012, sideRoot ? [neck, body] : null);
-  });
-  const seamCurve = new THREE.CatmullRomCurve3(seamSamples, false, 'centripetal');
-  const seamAt = (u) => seamCurve.getPoint(THREE.MathUtils.clamp((u - anchorStart) / (anchorEnd - anchorStart), 0, 1));
-  const attachmentBandAt = (u) => THREE.MathUtils.smoothstep(u, anchorStart - 0.06, anchorStart + 0.015)
-    * (1 - THREE.MathUtils.smoothstep(u, anchorEnd - 0.015, anchorEnd + 0.06));
-  const attachmentGapAt = (u) => {
-    const phase = THREE.MathUtils.clamp((u - anchorStart) / (anchorEnd - anchorStart), 0, 1) * seamSteps;
-    const within = phase - Math.floor(phase);
-    // Keep the seven roots legible while making the seam read as continuously
-    // stitched into the neck instead of opening dark gaps between attachment points.
-    return 0.009 * chestDepthRatio * Math.pow(Math.sin(Math.PI * within), 0.82);
-  };
-  const topYAt = (u, across) => {
-    const band = attachmentBandAt(u);
-    const seamY = seamAt(u).y - 0.002;
-    return THREE.MathUtils.lerp(upperYAt(across), seamY - attachmentGapAt(u), band);
-  };
-  const yAt = (u, across, v) => THREE.MathUtils.lerp(
-    topYAt(u, across), lowerYAt(across), v,
-  );
-  const surfaceRowStride = Math.max(2, Math.round(downSteps / 6));
-  const surfaceSamples = Array.from({ length: acrossSteps + 1 }, (_, col) => {
-    const u = col / acrossSteps;
-    const across = u * 2 - 1;
-    const theta = across * thetaSpan;
-    const samples = [];
-    for (let row = 0; row <= downSteps; row += surfaceRowStride) {
-      const v = row / downSteps;
-      const regularLift = THREE.MathUtils.lerp(-0.008, 0.026, THREE.MathUtils.smoothstep(v, 0, 0.12));
-      const sideRoot = Math.abs(across) > sideBlendStart;
-      const sideLift = THREE.MathUtils.lerp(-sideTuckInset, 0.026, THREE.MathUtils.smoothstep(v, 0, 0.24));
-      samples.push({ row, point: surfaceAt(theta, yAt(u, across, v), sideRoot ? sideLift : regularLift, sideRoot ? [neck, body] : null) });
-    }
-    if (samples[samples.length - 1].row !== downSteps) {
-      const v = 1;
-      samples.push({ row: downSteps, point: surfaceAt(theta, yAt(u, across, v), 0.026) });
-    }
-    return samples;
-  });
-  const positions = [], colors = [], uvs = [], indices = [];
-  for (let row = 0; row <= downSteps; row++) {
-    const v = row / downSteps;
-    for (let col = 0; col <= acrossSteps; col++) {
-      const u = col / acrossSteps;
-      const across = u * 2 - 1;
-      const tipDepth = tipDepthAt(across);
-      const y = yAt(u, across, v);
-      // Follow the real head/neck/chest surface at every grid point. The former
-      // ellipsoid approximation could run inside the modeled anatomy between
-      // the seven sampled roots, making the mane look hollow or detached.
-      const samples = surfaceSamples[col];
-      const sampleIndex = Math.min(samples.length - 2, Math.floor(row / surfaceRowStride));
-      const lowerSample = samples[sampleIndex], upperSample = samples[sampleIndex + 1];
-      const sampleBlend = (row - lowerSample.row) / (upperSample.row - lowerSample.row);
-      const surface = lowerSample.point.clone().lerp(upperSample.point, sampleBlend);
-      const seam = seamAt(u);
-      const seamWeight = (1 - THREE.MathUtils.smoothstep(v, 0, 0.18))
-        * attachmentBandAt(u);
-      const x = THREE.MathUtils.lerp(surface.x, seam.x, seamWeight);
-      const z = THREE.MathUtils.lerp(surface.z, seam.z, seamWeight);
-      const edgeShade = Math.pow(Math.abs(across), 3);
-      const tipShade = tipDepth > 0.02 ? THREE.MathUtils.smoothstep(v, 0.8, 1) * 0.07 : 0;
-      const baked = THREE.MathUtils.clamp(0.96 - edgeShade * 0.06 - tipShade, 0.84, 1.02);
-      positions.push(x, y, z);
-      colors.push(baked, baked * 0.99, baked * 0.97);
-      // Flip the texture's vertical coordinate so its top paints the neck
-      // roots and its bottom paints the pointed mane tips.
-      uvs.push(u, 1 - v);
-    }
-  }
-  for (let row = 0; row < downSteps; row++) for (let col = 0; col < acrossSteps; col++) {
-    const a = row * (acrossSteps + 1) + col, b = a + 1, c = a + acrossSteps + 1, d = c + 1;
-    indices.push(a, b, c, b, d, c);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const paintContrast = THREE.MathUtils.clamp(params.manePaintContrast ?? 1, 0, 1.5);
-  const paintColors = {
-    lock: params.maneLockColor ?? manePalettes.persian.lock,
-    shadow: params.maneShadowColor ?? manePalettes.persian.shadow,
-    highlight: params.maneHighlightColor ?? manePalettes.persian.highlight,
-  };
-  const paintTexture = getGManePaintTexture(tips, tipWidthScale, paintContrast, paintColors, paintGroupSize);
-  const mane = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    name: 'G_PainterlyChestMane_Material', color: 0xf4efe8, map: paintTexture, vertexColors: true,
-    roughness: 0.98, metalness: 0, flatShading: false, side: THREE.DoubleSide,
-  }));
-  mane.name = layer.name ?? 'G_ChestMane_WraparoundLeaf';
-  mane.userData.furTechnique = 'G painted wraparound chest mane row';
-  mane.userData.maneRow = layer.row ?? 2;
-  mane.userData.triangles = geometry.index.count / 3;
-  cat.add(mane);
-  return mane;
-}
-
-function isolateGBaseCoat(root) {
-  const plainCoat = new THREE.MeshStandardMaterial({ name: 'G_Clean_Basecoat', color: 0xf4efe8, roughness: 0.98 });
-  const furDetails = /(?:_Locks|_SurfaceStreaks|_FlameStreaks|_Layer\d+)$|^BodyBib_|^BodyBelly_|^LegFur_|^Face_Frame_Locks$|^Tail_StreakLocks$|^Ear_[LR]_(?:Tufts|LynxTufts)$/;
-  const coatSurfaces = /^(?:Body|Head|Neck|Chin|ChinFill|Cheek_[LR]|Tail|Leg_(?:FL|FR|BL|BR)|Paw_.*)$/;
-  root.traverse((object) => {
-    if (!object.isMesh) return;
-    if (furDetails.test(object.name)) {
-      object.visible = false;
-      return;
-    }
-    if (coatSurfaces.test(object.name)) object.material = plainCoat;
-  });
-}
-
-function maneRgba(hex, alpha) {
-  const value = hex.replace('#', '');
-  const red = Number.parseInt(value.slice(0, 2), 16);
-  const green = Number.parseInt(value.slice(2, 4), 16);
-  const blue = Number.parseInt(value.slice(4, 6), 16);
-  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
-}
-
-function createGManePaintTexture(tips, tipWidthScale, contrast, colors, groupSize) {
-  const width = tips.length <= 10 ? 512 : 1024;
-  const height = width / 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  const strength = THREE.MathUtils.clamp(contrast, 0, 1.5);
-  ctx.fillStyle = '#fffdf9';
-  ctx.fillRect(0, 0, width, height);
-
-  // A soft root-to-tip underpainting keeps the leaf from reading as a flat
-  // white card while preserving the Persian coat colour.
-  let wash = ctx.createLinearGradient(0, 0, 0, height);
-  wash.addColorStop(0, maneRgba(colors.shadow, 0.13 * strength));
-  wash.addColorStop(0.18, maneRgba(colors.lock, 0.08 * strength));
-  wash.addColorStop(0.68, maneRgba(colors.highlight, 0.035 * strength));
-  wash.addColorStop(1, maneRgba(colors.shadow, 0.11 * strength));
-  ctx.fillStyle = wash;
-  ctx.fillRect(0, 0, width, height);
-
-  const ordered = [...tips].sort((a, b) => a.x - b.x);
-  const paintedLocks = [];
-  for (let start = 0; start < ordered.length; start += groupSize) {
-    const group = ordered.slice(start, start + groupSize).map((tip, index) => {
-      const x = (tip.x + 1) * 0.5 * width;
-      const halfWidth = Math.max(15, tip.width * tipWidthScale * width * 0.38);
-      return {
-        x: x + Math.sin((start + index) * 1.7) * halfWidth * 0.09,
-        y: height * THREE.MathUtils.clamp(0.57 + tip.depth * 0.58, 0.72, 0.97),
-        halfWidth,
-      };
-    });
-    const first = group[0], last = group[group.length - 1];
-    const edgeLeft = first.x - first.halfWidth * 0.72;
-    const edgeRight = last.x + last.halfWidth * 0.72;
-    const sweep = (start / groupSize) % 2 === 0 ? 1 : -1;
-    const rootCenter = (first.x + last.x) * 0.5 + sweep * (edgeRight - edgeLeft) * 0.18;
-    const rootHalfWidth = Math.max((edgeRight - edgeLeft) * 0.58, 38);
-    const body = new Path2D();
-    body.moveTo(rootCenter - rootHalfWidth, 0);
-    body.bezierCurveTo(edgeLeft - 6, height * 0.25, edgeLeft - 2, height * 0.43, first.x, first.y);
-    for (let i = 1; i < group.length; i++) {
-      const previous = group[i - 1], current = group[i];
-      const valleyX = (previous.x + current.x) * 0.5;
-      const valleyY = Math.max(height * 0.6, Math.min(previous.y, current.y) - height * 0.085);
-      body.quadraticCurveTo(valleyX, valleyY, current.x, current.y);
-    }
-    body.bezierCurveTo(edgeRight + 2, height * 0.43, edgeRight + 6, height * 0.25, rootCenter + rootHalfWidth, 0);
-    body.quadraticCurveTo(rootCenter, height * 0.035, rootCenter - rootHalfWidth, 0);
-    paintedLocks.push({ body, group, rootCenter, rootHalfWidth, edgeLeft, edgeRight });
-
-    const gradient = ctx.createLinearGradient(rootCenter, 0, rootCenter, height);
-    gradient.addColorStop(0, maneRgba(colors.shadow, 0.22 * strength));
-    gradient.addColorStop(0.32, maneRgba(colors.lock, 0.34 * strength));
-    gradient.addColorStop(0.74, maneRgba(colors.highlight, 0.26 * strength));
-    gradient.addColorStop(1, maneRgba(colors.shadow, 0.28 * strength));
-    ctx.fillStyle = gradient;
-    ctx.fill(body);
-    const crossLight = ctx.createLinearGradient(edgeLeft, 0, edgeRight, 0);
-    crossLight.addColorStop(0, maneRgba(colors.shadow, 0.1 * strength));
-    crossLight.addColorStop(0.36, maneRgba(colors.lock, 0.025 * strength));
-    crossLight.addColorStop(0.58, maneRgba(colors.highlight, 0.12 * strength));
-    crossLight.addColorStop(1, maneRgba(colors.shadow, 0.095 * strength));
-    ctx.fillStyle = crossLight;
-    ctx.fill(body);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = maneRgba(colors.shadow, 0.065 * strength);
-    ctx.lineWidth = 8;
-    ctx.stroke(body);
-  }
-
-  // Baked light and shadow describe broad, overlapping, multi-tip locks. The
-  // groups deliberately span several silhouette tips, avoiding the ribbed
-  // one-stripe-per-tip look while keeping the coat as one flat leaf mesh.
-  for (const [index, lock] of paintedLocks.entries()) {
-    const { body, group, rootCenter, rootHalfWidth } = lock;
-    ctx.save();
-    ctx.clip(body);
-    ctx.globalAlpha = 0.72;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = maneRgba(colors.shadow, 0.15 * strength);
-    ctx.lineWidth = Math.max(8, rootHalfWidth * 0.2);
-    ctx.beginPath();
-    ctx.moveTo(rootCenter + rootHalfWidth * 0.58, height * 0.04);
-    ctx.bezierCurveTo(rootCenter + rootHalfWidth * 0.76, height * 0.22, rootCenter + rootHalfWidth * 0.36, height * 0.47, group[group.length - 1].x, group[group.length - 1].y * 0.9);
-    ctx.stroke();
-
-    ctx.strokeStyle = maneRgba(colors.highlight, 0.32 * strength);
-    ctx.lineWidth = Math.max(9, rootHalfWidth * 0.37);
-    ctx.beginPath();
-    ctx.moveTo(rootCenter - rootHalfWidth * 0.52, height * 0.08);
-    ctx.bezierCurveTo(rootCenter - rootHalfWidth * 0.72, height * 0.25, rootCenter - rootHalfWidth * 0.24, height * 0.48, group[0].x, group[0].y * 0.82);
-    ctx.stroke();
-
-    // Two broken, soft brush marks per group add hand-painted texture without
-    // carving bright grooves along every individual outline tip.
-    for (let stroke = 0; stroke < 2; stroke++) {
-      const offset = (stroke ? 0.18 : -0.14) * rootHalfWidth;
-      ctx.globalAlpha = 0.8;
-      ctx.strokeStyle = stroke
-        ? maneRgba(colors.highlight, 0.075 * strength)
-        : maneRgba(colors.shadow, 0.05 * strength);
-      ctx.lineWidth = Math.max(1.5, rootHalfWidth * 0.03);
-      ctx.beginPath();
-      ctx.moveTo(rootCenter + offset * 0.35, height * (0.16 + index * 0.006));
-      ctx.quadraticCurveTo(rootCenter + offset, height * 0.43, rootCenter + offset * 0.7, height * 0.72);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function getGManePaintTexture(tips, tipWidthScale, contrast, colors, groupSize) {
-  const colorKey = `${colors.lock}:${colors.shadow}:${colors.highlight}`;
-  const key = `${tips.length}:${groupSize}:${tipWidthScale.toFixed(2)}:${contrast.toFixed(2)}:${colorKey}:${tips.map((tip) => `${tip.x.toFixed(3)}-${tip.width.toFixed(3)}-${tip.depth.toFixed(3)}`).join(',')}`;
-  if (!gManeTextures.has(key)) gManeTextures.set(key, createGManePaintTexture(tips, tipWidthScale, contrast, colors, groupSize));
-  return gManeTextures.get(key);
-}
-
 function setTargetRegionsVisible(root, visible) {
   root.traverse((object) => {
     if (!object.isMesh) return;
@@ -1142,8 +766,7 @@ function rebuild() {
   const start = performance.now();
   let experimentFailure = '';
   if (catGroup) { scene.remove(catGroup); disposeObject(catGroup); }
-  gManeTextures.forEach((texture) => texture.dispose());
-  gManeTextures.clear();
+  disposePersianManeGTextures();
   catGroup = new THREE.Group();
   catGroup.name = 'CADS_Fur_Lab_Study_Persian';
   const perGroup = state.compare ? 2 : 1;
@@ -1151,11 +774,14 @@ function rebuild() {
     for (let j = 0; j < perGroup; j++) {
       const experiment = !state.compare || j === 1;
       const isSilhouetteMode = ['H', 'I'].includes(state.technique);
-      const catParams = experiment && state.technique === 'F'
+      const baseCatParams = experiment && state.technique === 'F'
         ? furVariantDefaults()
         : experiment && isSilhouetteMode
           ? silhouetteVariantDefaults(state.technique)
           : DEFAULTS;
+      const catParams = state.technique === 'G'
+        ? { ...baseCatParams, furTipSketchInk: state.furTipSketchInk }
+        : baseCatParams;
       const cat = buildPersianCat(catParams);
       cat.name = `${experiment && state.technique !== 'baseline' ? state.technique : 'Baseline'}_${i + 1}`;
       cat.position.x = (i - (state.cats - 1) / 2) * 0.82 + (state.compare ? (j === 0 ? -0.22 : 0.22) : 0);
@@ -1167,8 +793,7 @@ function rebuild() {
             // F tunes the duplicate model's native region-aware coat system;
             // keep its connected fur geometry on cheeks, chest, legs, and tail.
           } else if (state.technique === 'G') {
-            isolateGBaseCoat(cat);
-            const maneParams = {
+            addPersianManeG(cat, {
               ...catParams,
               maneSideWrap: state.maneSideWrap,
               maneSideTuck: state.maneSideTuck,
@@ -1178,28 +803,22 @@ function rebuild() {
               maneDrop: state.maneDrop,
               maneCenterVDepth: state.maneCenterVDepth,
               maneTipCount: state.maneTipCount,
+              maneTipTaper: state.maneTipTaper,
               maneTipWidth: state.maneTipWidth,
               maneTipSharpness: state.maneTipSharpness,
+              maneTipNaturalness: state.maneTipNaturalness,
+              furTipSketchInk: state.furTipSketchInk,
               maneRootHeight: state.maneRootHeight,
               manePuff: state.manePuff,
               manePaintContrast: state.manePaintContrast,
               maneLockColor: state.maneLockColor,
               maneShadowColor: state.maneShadowColor,
               maneHighlightColor: state.maneHighlightColor,
-            };
-            if (state.maneUpperRow) {
-              const firstRowSize = state.maneUpperRowSize;
-              const overlapDepth = firstRowSize * (0.55 + state.maneRowOverlap * 0.7);
-              buildDirectChestMane(cat, { ...maneParams, manePuff: state.maneUpperRowPuff }, {
-                name: 'G_ChestMane_Row_1_Upper', row: 1,
-                size: firstRowSize, tipScale: firstRowSize, depthScale: overlapDepth,
-                surfaceOffset: 0.006, resolutionX: 32, resolutionY: 12, paintGroupSize: 2,
-              });
-            }
-            buildDirectChestMane(cat, maneParams, {
-              name: 'G_ChestMane_Row_2_Main', row: 2,
-              size: 1, tipScale: 1, depthScale: 1,
-            });
+              maneUpperRow: state.maneUpperRow,
+              maneUpperRowSize: state.maneUpperRowSize,
+              maneRowOverlap: state.maneRowOverlap,
+              maneUpperRowPuff: state.maneUpperRowPuff,
+            }, renderer.capabilities.getMaxAnisotropy());
           } else if (state.technique === 'J') {
             isolateGBaseCoat(cat);
             applyJPaintedCoat(cat);
@@ -1297,6 +916,47 @@ function updateMetrics() {
   audit.innerHTML = `<div>${Math.round(tris).toLocaleString()} triangles across ${visibleMeshes} visible meshes, ${geometries.size} unique geometries, ${materialCount.size} materials. Renderer reports ${calls} calls for ${totalCats} cat(s).</div><table><thead><tr><th>Mesh</th><th>Count</th><th>Triangles</th><th>Draws*</th></tr></thead><tbody>${auditRows.map(([name, row]) => `<tr${row.fur || row.integrated || row.outline ? ' style="font-weight:700"' : ''}><td>${name}${row.integrated ? ' · G in-place' : ''}${row.painted ? ' · J painted coat' : ''}${row.outline ? ' · J render-only outline' : ''}</td><td>${row.meshes}</td><td>${Math.round(row.triangles).toLocaleString()}</td><td>${row.draws}</td></tr>`).join('')}</tbody></table><div>*Per-mesh estimate from material slots; renderer total is the measured scene draw-call count. Fur add-on: ${Math.round(methodTris).toLocaleString()} triangles / ${methodDraws} draw(s).</div>`;
 }
 
+async function exportLiveGManeSource() {
+  try {
+    if (state.technique !== 'G') {
+      state.technique = 'G';
+      document.querySelector('#technique').value = 'G';
+      rebuild();
+    }
+    const rowNames = ['G_ChestMane_Row_1_Upper', 'G_ChestMane_Row_2_Main'];
+    const gCat = catGroup.children.find((cat) => rowNames.every((name) => cat.getObjectByName(name)));
+    if (!gCat) throw new Error('The Fur Lab G rows are not present in the current scene.');
+    const source = new THREE.Group();
+    source.name = 'FurLab_G_TwoRow_Mane';
+    for (const name of rowNames) {
+      const mesh = gCat.getObjectByName(name);
+      const row = mesh.clone();
+      row.geometry = mesh.geometry;
+      const standardize = (material) => new THREE.MeshStandardMaterial({
+        name: material.name,
+        color: material.color,
+        map: material.map,
+        vertexColors: material.vertexColors,
+        transparent: material.transparent,
+        opacity: material.opacity,
+        side: THREE.DoubleSide,
+        roughness: 0.98,
+        metalness: 0,
+      });
+      row.material = Array.isArray(mesh.material) ? mesh.material.map(standardize) : standardize(mesh.material);
+      source.add(row);
+    }
+    const glb = await new GLTFExporter().parseAsync(source, { binary: true });
+    const bytes = new Uint8Array(glb);
+    const response = await fetch('/save/g_mane_source.glb', { method: 'POST', body: bytes });
+    if (!response.ok) throw new Error(`source save failed (${response.status})`);
+    document.querySelector('#techDescription').textContent = `Saved the actual Fur Lab G rows (${(bytes.length / 1024).toFixed(0)} KiB) for Persis.`;
+  } catch (error) {
+    console.error('Could not export the live Fur Lab G mane:', error);
+    document.querySelector('#techDescription').textContent = `G row export failed: ${error.message}`;
+  }
+}
+
 function setView(name) {
   const views = {
     front: [0, 0.34, 1.3],
@@ -1357,8 +1017,11 @@ const maneControlFormatters = {
   maneRowOverlap: (value) => value.toFixed(2),
   maneCenterVDepth: (value) => `${value.toFixed(2)}×`,
   maneTipCount: (value) => value.toFixed(0),
+  maneTipTaper: (value) => `${value.toFixed(2)}×`,
   maneTipWidth: (value) => `${value.toFixed(2)}×`,
   maneTipSharpness: (value) => value.toFixed(2),
+  maneTipNaturalness: (value) => value.toFixed(2),
+  furTipSketchInk: (value) => value.toFixed(2),
   maneRootHeight: (value) => `${value.toFixed(2)} cm`,
   maneSideWrap: (value) => `${value.toFixed(0)}°`,
   maneSideTuck: (value) => `${value.toFixed(2)} cm`,
@@ -1460,6 +1123,7 @@ document.querySelector('#capture').addEventListener('click', () => {
   link.href = renderer.domElement.toDataURL('image/png');
   link.click();
 });
+document.querySelector('#exportGManeSource').addEventListener('click', exportLiveGManeSource);
 
 rebuild();
 setView('threeQuarter');

@@ -39,7 +39,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(400, "body is not a binary glTF")
             return
         SAVE_DIR.mkdir(parents=True, exist_ok=True)
-        out = SAVE_DIR / f"{match.group(1)}.glb"
+        out = HERE / "g_mane_source.glb" if match.group(1) == "g_mane_source" else SAVE_DIR / f"{match.group(1)}.glb"
         out.write_bytes(data)
         body = str(out.relative_to(REPO)).encode()
         self.send_response(200)

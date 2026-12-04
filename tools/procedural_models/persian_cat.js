@@ -17,9 +17,9 @@ export const MORPHS = {
   // surface detail live in Fur so anatomy never has to compensate for fluff.
   // Body (Section 5/9: Neck & Torso)
   bodyWidth: { value: 0.93, min: 0.7, max: 1.3, step: 0.01, group: 'Body', subgroup: 'Torso & Spine' },
-  bodyLength: { value: 1.1, min: 0.7, max: 1.3, step: 0.01, group: 'Body', subgroup: 'Torso & Spine' },
+  bodyLength: { value: 1.3, min: 0.7, max: 1.3, step: 0.01, group: 'Body', subgroup: 'Torso & Spine' },
   bodyHeight: { value: 1.05, min: 0.75, max: 1.25, step: 0.01, group: 'Body', subgroup: 'Torso & Spine' },
-  bodyRealism: { value: 0.15, min: 0, max: 1, step: 0.05, group: 'Body', subgroup: 'Torso & Spine', hint: '0 = round compact Persian body, 1 = longer low barrel with a level back' },
+  bodyRealism: { value: 0.45, min: 0, max: 1, step: 0.05, group: 'Body', subgroup: 'Torso & Spine', hint: '0 = round compact Persian body, 1 = longer low barrel with a level back' },
   eggShape: { value: 0.15, min: 0, max: 2, step: 0.05, group: 'Body', subgroup: 'Torso & Spine', hint: '0 = even loaf, 1 = fuller chest' },
   pearShape: { value: 0.3, min: 0, max: 0.6, step: 0.05, group: 'Body', subgroup: 'Torso & Spine', hint: 'wider toward the bottom, like a sitting floof' },
   spineArch: { value: 0.525, min: -0.8, max: 1.0, step: 0.025, group: 'Body', subgroup: 'Torso & Spine', hint: 'positive = arched/roached back, negative = swayed back' },
@@ -249,6 +249,7 @@ export const MORPHS = {
   furStreakLength: { value: 1.55, min: 0.35, max: 2.5, step: 0.05, group: 'Fur', subgroup: 'Overall Coat', hint: 'length/coherence of the fur streaks along their regional flow' },
   furStreakContrast: { value: 0.65, min: 0, max: 0.65, step: 0.025, group: 'Fur', subgroup: 'Overall Coat', hint: 'shading contrast of fur streaks; stays within the coat colour family' },
   furStreakChunkSize: { value: 3.1, min: 0.5, max: 5.0, step: 0.05, group: 'Fur', subgroup: 'Overall Coat', hint: 'width and fullness of the larger flame-shaped coat locks' },
+  furTipSketchInk: { value: 0.65, min: 0, max: 1.5, step: 0.05, group: 'Fur', subgroup: 'Organic Stroke Shading', hint: 'adds broken pencil-like ink marks along the tips of the mane, leg, and ear fur' },
   cheekFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Cheeks', hint: 'scales the directional shading and flame-shaped surface streaks around the cheeks' },
   neckFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Neck', hint: 'scales the directional shading and flame-shaped surface streaks on the neck' },
   chestShoulderFurAmount: { value: 1, min: 0, max: 2, step: 0.05, group: 'Fur', subgroup: 'Chest & Shoulders', hint: 'scales the puffy coat layer, overlapping locks, and flame-shaped streaks across the chest and shoulders' },
@@ -565,7 +566,7 @@ function softRadius(s) {
 }
 function lockGeometry(locks, radial = 6, rings = 7) {
   const positions = [];
-  const colours = locks.some((lock) => Number.isFinite(lock.tone)) ? [] : null;
+  const colours = locks.some((lock) => Number.isFinite(lock.tone) || lock.sketchInk > 0) ? [] : null;
   const indices = [];
   const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0);
   const t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), c = new THREE.Vector3();
@@ -573,7 +574,9 @@ function lockGeometry(locks, radial = 6, rings = 7) {
     .addScaledVector(d, length * s)
     .addScaledVector(GRAVITY, length * droop * s * s)
     .addScaledVector(t1, length * sweep * s * s);
-  for (const { root, dir, normal, length, radius, sweep = 0, soft = false, droop = LOCK_DROOP, tone = 1 } of locks) {
+  for (const [lockIndex, lock] of locks.entries()) {
+    const { root, dir, normal, length, radius, sweep = 0, soft = false, droop = LOCK_DROOP, tone = 1 } = lock;
+    const sketchInk = THREE.MathUtils.clamp(lock.sketchInk ?? 0, 0, 1.5);
     const d = dir.clone().normalize();
     if (normal) {
       t2.copy(normal).addScaledVector(d, -normal.dot(d));
@@ -598,7 +601,14 @@ function lockGeometry(locks, radial = 6, rings = 7) {
           c.z + t1.z * ca + t2.z * sa,
         );
         if (colours) {
-          const shade = tone + 0.025 * Math.sin(Math.PI * s);
+          const outwardX = t1.x * Math.cos(a) + t2.x * Math.sin(a);
+          const outwardZ = t1.z * Math.cos(a) + t2.z * Math.sin(a);
+          const frontFacing = THREE.MathUtils.smoothstep(outwardZ, 0.12, 0.72);
+          const sideFacing = THREE.MathUtils.smoothstep(Math.abs(outwardX), 0.1, 0.58);
+          const tipReveal = THREE.MathUtils.smoothstep(s, 0.48, 0.76);
+          const brokenPressure = 0.76 + 0.24 * Math.sin((lockIndex + 1) * 11.31 + s * 29.7);
+          const pencilEdge = sketchInk * 0.36 * frontFacing * sideFacing * tipReveal * brokenPressure;
+          const shade = (tone + 0.025 * Math.sin(Math.PI * s)) * (1 - pencilEdge);
           colours.push(shade, shade, shade);
         }
       }
@@ -606,7 +616,10 @@ function lockGeometry(locks, radial = 6, rings = 7) {
     centre(soft ? 0.93 : 1, root, d, length, sweep, droop); // soft locks end blunt
     const tip = positions.length / 3;
     positions.push(c.x, Math.max(c.y, GROUND), c.z);
-    if (colours) colours.push(tone * 0.92, tone * 0.92, tone * 0.92);
+    if (colours) {
+      const tipTone = tone * 0.92 * (1 - sketchInk * 0.09);
+      colours.push(tipTone, tipTone, tipTone);
+    }
     for (let k = 0; k < rings - 1; k++) {
       for (let j = 0; j < radial; j++) {
         const a = base + k * radial + j, b = base + k * radial + ((j + 1) % radial);
@@ -1770,8 +1783,9 @@ export function buildPersianCat(params = {}) {
         normal: new THREE.Vector3(0, 0, 1),
         length: (0.028 + 0.006 * (i % 2)) * s * P.earTuftLength,
         radius: 0.0045 * s,
+        sketchInk: P.furTipSketchInk,
       }));
-      ear.add(mesh(ear.name + '_Tufts', lockGeometry(tufts), furMat));
+      ear.add(mesh(ear.name + '_Tufts', lockGeometry(tufts), furStreakLockMat));
     }
     if (P.lynxTuftLength > 0) {
       const lynxCount = Math.max(2, Math.round(3 * P.lynxTuftDensity));
@@ -1786,9 +1800,10 @@ export function buildPersianCat(params = {}) {
           normal: new THREE.Vector3(0, 0, 1),
           length: 0.024 * s * P.lynxTuftLength * (0.85 + 0.3 * (1 - Math.abs(k))),
           radius: 0.0022 * s,
+          sketchInk: P.furTipSketchInk,
         });
       }
-      ear.add(mesh(ear.name + '_LynxTufts', lockGeometry(lynx), furMat));
+      ear.add(mesh(ear.name + '_LynxTufts', lockGeometry(lynx), furStreakLockMat));
     }
     ear.position.set(
       side * 0.076 * fs * fw * P.earSpacing,

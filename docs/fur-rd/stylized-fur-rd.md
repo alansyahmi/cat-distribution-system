@@ -28,7 +28,7 @@ Use the `Show baseline beside experiment` checkbox for an immediate matched comp
 | F | Persian coat flow | Tunes native region-aware fur layers and directional streaks while preserving the saved chest and leg geometry | The Persian concept sheet is the primary reference. The bear mane is secondary guidance for clump layering. Controls cover cheek, neck, body, tail, streak length/amount/contrast/shading/density, separate body/tail and chest clump sizes, coat volume, wisps, chest layers/overlap/flow spread, and chest V depth. |
 | J | Cel-shaded painted coat | Painted directional strokes and warm toon lighting on the existing smooth coat, with one merged render-only ink contour | Uses `references/concept-arts/gemini_persian_cads.jpg`. J hides the sculpted fur layers; its outline is a display effect, not a fur clump. The base Persian silhouette therefore stays smooth. |
 
-Texture work uses browser CanvasTexture and native Three.js materials. There are no individual hairs or external fur engines. J's single merged inverted-hull outline is a render pass only. The Fur Lab experiments do not export changes to the production GLB.
+Texture work uses browser CanvasTexture and native Three.js materials. There are no individual hairs or external fur engines. J's single merged inverted-hull outline is a render pass only. The Fur Lab does not overwrite the production GLB. G is now available as a separate fur option in the cat modeller and saves to its own GLB filename.
 
 ## Measurements
 
@@ -54,9 +54,9 @@ The CPU column measures JavaScript render submission, not GPU execution. The tex
 
 The F implementation remains preserved at checkpoint `f9ce5ba`. G is isolated to the Fur Lab and does not alter the production Persian model or its exported GLB.
 
-G now hides the existing coat streaks, locks, bib layers, and leg fur details, and uses a plain basecoat material on the remaining coat surfaces. The mane is built from two wraparound flat rows: the shorter first row sits high under the chin and overlaps the larger second row. The main row keeps fourteen lower tips and seven neck-seam attachment roots; the upper row starts with eight smaller tips. Both rows ray-fit the duplicate's head, neck, and chest, and the main row continues to follow `chestWidth` and `chestDepth`.
+G keeps the Fur Study duplicate's full base coat across the cheeks, body, belly, legs, and tail. It hides only the older `BodyBib_*` chest clumps, then adds two wraparound flat mane rows: the shorter first row sits high under the chin and overlaps the larger second row. The main row keeps fourteen lower tips and seven neck-seam attachment roots; the upper row starts with eight smaller tips. Both rows ray-fit the duplicate's head, neck, and chest, and the main row continues to follow `chestWidth` and `chestDepth`.
 
-The saved G starting profile is the user's current sculpt: drop 1.00, chest puff 0.05, center V depth 1.25, tip count 14, tip width 1.15, tip sharpness 0.72, root height 0 cm, side wrap 73°, base seam reach 92%, side tuck 2.50 cm, side root rise 5.25 cm, and side blend start 48%. The first row starts enabled at 0.55× size, 0.35 overlap, and 0.05 chest puff. Each row uses a UV-mapped painterly canvas texture that groups adjacent outline tips into broad, multi-point painted locks with baked shadow, brush highlights, and sparse inner strokes. The smaller first row paints in pairs of silhouette tips; the larger second row groups four tips per lock. G exposes Persian ivory, Maine Coon brown tabby, and blue smoke palettes, plus custom lock, shadow, and highlight colors. The rows add only two flat meshes; no individual strands are created.
+The saved G starting profile is the user's current sculpt: drop 1.00, chest puff 0.05, center V depth 1.25, tip count 14, tip width 1.15, tip sharpness 0.72, root height 0 cm, side wrap 73°, base seam reach 92%, side tuck 2.50 cm, side root rise 5.25 cm, and side blend start 48%. The first row starts enabled at 0.55× size, 0.50 overlap, and 0.05 chest puff. Each row uses a UV-mapped painterly canvas texture that groups adjacent outline tips into broad, multi-point painted locks with baked shadow, brush highlights, and sparse inner strokes. The smaller first row paints in pairs of silhouette tips; the larger second row groups four tips per lock. G exposes Persian ivory, Maine Coon brown tabby, and blue smoke palettes, plus custom lock, shadow, and highlight colors. The rows add only two flat meshes; no individual strands are created.
 
 ### Live scene audit: one cat, DPR 1
 
@@ -64,9 +64,17 @@ The saved G starting profile is the user's current sculpt: drop 1.00, chest puff
 | --- | ---: | ---: | ---: | ---: | ---: |
 | G · Two-row wraparound mane | 207,184 | 2,496 tris / 2 draws | 48 / 48 | 0.52 ms | 4,701 ms |
 
-The model's base coat remains unchanged. Separate Chest puff and Upper row chest puff sliders control each row's radial clearance from the ray-fitted chest surface. Upper row size and overlap control its reach across the larger second row. CPU time measures JavaScript render submission, not GPU execution; physical mobile results remain unmeasured.
+The Fur Lab source retains its body, belly, leg, head, and tail coat. Separate Chest puff and Upper row chest puff sliders control each row's radial clearance from the ray-fitted chest surface. Upper row size and overlap control its reach across the larger second row. The Cat Modeller export removes the legacy chest bib and neck/chin filler while preserving those other coat regions. CPU time measures JavaScript render submission, not GPU execution; physical mobile results remain unmeasured.
 
 The live scene estimate reports about 2,816 KiB of texture memory: the main row uses a 1024×512 painted map, while the smaller first row uses a 512×256 map.
+
+The Cat Modeller's separate **Persis** profile keeps the selected Persian anatomy, the head and tail fur, Sandy's layered leg fur, and both rows from the shared G mane builder. The rows are generated directly on Persis so they follow its anatomy and every G slider rebuilds the visible sheets. Persis hides the older chest bib, neck/chin filler, and duplicate body/belly streak and lock meshes before export.
+
+### G in the cat modeller
+
+The cat modeller's Fur model menu includes `G · Full fur model` and `Persis`. G uses the full Fur Lab coat across the body, belly, legs, head, and tail, with the two-row mane replacing the legacy chest bib and neck/chin filler. Persis uses the same live rows with its Sandy leg coat and selected anatomy. Both use the shared builder and G paint contrast default of 0.3. The G folder exposes silhouette and seam controls, both row puff sliders, upper-row size/overlap, and Persian ivory, Maine Coon brown tabby, blue smoke, or custom lock/shadow/highlight colors. The GLB save action writes G to `assets/models/cats/persian_fur_g.glb` and Persis to `assets/models/cats/persis.glb`; neither changes the production base asset. Both remain optional model presets.
+
+The refreshed full-coat export is `assets/models/cats/persian_fur_g.glb` (about 7.0 MiB): GLB 2.0 with 68 meshes, three embedded textures, both named mane rows, and body, belly, leg, head, and tail coat meshes. It contains no legacy `BodyBib_*`, `Neck*`, or `ChinFill` nodes.
 
 Root height fans the seven seam attachments wider as they rise: at the default 92% base seam reach, the -5 cm endpoint yields 86% reach and the +5 cm endpoint yields 98%. The base seam reach slider remains available for artist adjustment.
 

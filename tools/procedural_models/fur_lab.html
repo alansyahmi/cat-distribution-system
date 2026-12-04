@@ -87,6 +87,7 @@
       <option value="J">J · Cel-shaded painted coat</option>
     </select>
   </label>
+  <button id="exportGManeSource" type="button">Export live G mane for Persis</button>
   <div id="views">
     <button id="viewFront">Front</button><button id="viewThreeQuarter">Three-quarter</button>
     <button id="viewSide">Side</button><button id="viewRear">Rear</button>
@@ -218,11 +219,20 @@
     <label>Tip count <output id="maneTipCountValue">14</output>
       <input id="maneTipCount" type="range" min="7" max="15" step="1" value="14">
     </label>
+    <label title="Scales the centered mane lock most, then tapers the nearby tips smoothly toward the sides.">Center-to-side taper <output id="maneTipTaperValue">1.00×</output>
+      <input id="maneTipTaper" type="range" min="0" max="2" step="0.05" value="1">
+    </label>
     <label>Tip width <output id="maneTipWidthValue">1.15×</output>
       <input id="maneTipWidth" type="range" min="0.65" max="1.6" step="0.05" value="1.15">
     </label>
     <label>Tip sharpness <output id="maneTipSharpnessValue">0.72</output>
       <input id="maneTipSharpness" type="range" min="0.46" max="1.3" step="0.02" value="0.72">
+    </label>
+    <label title="Adds controlled variation to the tip shape and subtle painted hair flow; zero keeps the original tip profile.">Tip naturalness <output id="maneTipNaturalnessValue">0.65</output>
+      <input id="maneTipNaturalness" type="range" min="0" max="1" step="0.05" value="0.65">
+    </label>
+    <label title="Bakes broken pencil-like strokes around the mane, leg, and ear-fur tips without adding fur geometry.">Tip pencil marks <output id="furTipSketchInkValue">0.65</output>
+      <input id="furTipSketchInk" type="range" min="0" max="1.5" step="0.05" value="0.65">
     </label>
     <label title="Raising the mane spreads its seven attachment roots farther around the neck seam.">Root height <output id="maneRootHeightValue">0.00 cm</output>
       <input id="maneRootHeight" type="range" min="-5" max="5" step="0.25" value="0">

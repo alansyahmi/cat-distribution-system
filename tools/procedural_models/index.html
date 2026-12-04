@@ -29,7 +29,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import GUI from 'lil-gui';
 import { buildPersianCat, DEFAULTS, MORPHS, COLOUR_DEFAULTS, MUZZLE_PRESETS, MODEL_PRESETS } from './persian_cat.js';
-import { buildPersianCat as buildFurStudyCat, STUDY_ANATOMY_DEFAULTS } from './persian_cat_fur_study.js';
+import { buildPersianCat as buildFurStudyCat, DEFAULTS as STUDY_DEFAULTS, MORPHS as STUDY_MORPHS, STUDY_ANATOMY_DEFAULTS } from './persian_cat_fur_study.js';
+import { addPersianManeG, disposePersianManeGTextures, MANE_G_DEFAULTS, preparePersisCoat } from './persian_cat_mane_g.js';
+
+const sandyLegCoat = Object.fromEntries([
+  'legFurAmount', 'legFurLayerCount', 'legFurOverlap', 'legFurFlowSpread',
+  'legFurShoulderReach', 'legFurFootReach',
+].map((key) => [key, STUDY_DEFAULTS[key]]));
 
 const status = (t) => (document.getElementById('status').textContent = t);
 
@@ -70,9 +76,9 @@ let shadow;
 const gradient = new THREE.DataTexture(new Uint8Array([178, 178, 178, 255, 208, 208, 208, 255, 234, 234, 234, 255, 255, 255, 255, 255]), 4, 1);
 gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
 gradient.needsUpdate = true;
-// A narrower value range keeps the pale chest locks sculpted without making
-// every individual ribbon read like a hard feather under cel lighting.
-const maneGradient = new THREE.DataTexture(new Uint8Array([198, 198, 198, 255, 212, 212, 212, 255, 228, 228, 228, 255, 242, 242, 242, 255]), 4, 1);
+// Use the same cel ramp as Fur Lab G so its baked lock painting keeps the
+// same shadow separation when its actual row meshes are viewed in Persis.
+const maneGradient = new THREE.DataTexture(new Uint8Array([178, 178, 178, 255, 208, 208, 208, 255, 234, 234, 234, 255, 255, 255, 255, 255]), 4, 1);
 maneGradient.minFilter = maneGradient.magFilter = THREE.NearestFilter;
 maneGradient.needsUpdate = true;
 
@@ -86,18 +92,33 @@ const maneToonCache = new Map();
 function maneToon(m) {
   if (m.isMeshBasicMaterial) return m;
   if (!maneToonCache.has(m)) maneToonCache.set(m, new THREE.MeshToonMaterial({
-    color: m.color, map: m.map, vertexColors: m.vertexColors, gradientMap: maneGradient,
+    name: m.name,
+    color: m.color,
+    map: m.map,
+    vertexColors: m.vertexColors,
+    gradientMap: maneGradient,
+    side: m.side,
+    transparent: m.transparent,
+    opacity: m.opacity,
+    alphaMap: m.alphaMap,
+    alphaTest: m.alphaTest,
+    depthWrite: m.depthWrite,
+    depthTest: m.depthTest,
   }));
   return maneToonCache.get(m);
 }
 
 function silhouetteGroupOf(name) {
   if (/^Ear_[LR]_Inner$/.test(name)) return 0; // keep the textured pinna inset free of a hard ink outline
+  // G's two sheets use their own low-contrast silhouette ink and baked
+  // internal seams, while staying separate from the general fur crease pass.
+  if (name.startsWith('G_ChestMane_Row_')) return 12;
+  if (name === 'Body') return 13; // separate torso silhouette for pixel-only belly fur breakup
   if (/^(Mouth|Philtrum|Toes_.*|Whisker_.*|Eye_.*_(Ring|Glint)|Nose_Nostrils|Muzzle_WhiskerSpots|Claws_.*|PawPad_.*)$/.test(name)) {
     return 0;
   }
   if (name === 'Tail' || name === 'Tail_Locks') return 2;
-  if (name === 'BodyBib_LayeredClumps' || name.startsWith('BodyBib_LegLockTufts_')) return 12; // ink the mane-lock joins as a distinct fur layer
+  if (name === 'BodyBib_LayeredClumps' || name.startsWith('BodyBib_LegLockTufts_')) return 12; // ink legacy study clumps as a distinct fur layer
   if (name.startsWith('Ear_L')) return 3;
   if (name.startsWith('Ear_R')) return 4;
   if (name.endsWith('_FL')) return 5;
@@ -120,6 +141,12 @@ function maskMaterialFor(groupId) {
         uGroupId: { value: groupId / 16 },
         uSunDir: { value: sunDir },
       },
+      // The G mane is an open sheet whose authored winding faces away from
+      // the camera. Its visible material is double-sided, so its outline mask
+      // must be too or the body behind it wins the depth test.
+      side: groupId === 12 ? THREE.DoubleSide : THREE.FrontSide,
+      depthTest: true,
+      depthWrite: true,
       vertexShader: /* glsl */`
         varying vec3 vWorldNormal;
         varying vec3 vViewNormal;
@@ -135,8 +162,11 @@ function maskMaterialFor(groupId) {
         varying vec3 vWorldNormal;
         varying vec3 vViewNormal;
         void main() {
-          float lightW = clamp(dot(normalize(vWorldNormal), normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
-          float facingW = clamp(normalize(vViewNormal).z * 0.5 + 0.5, 0.0, 1.0);
+          float side = gl_FrontFacing ? 1.0 : -1.0;
+          vec3 worldNormal = normalize(vWorldNormal) * side;
+          vec3 viewNormal = normalize(vViewNormal) * side;
+          float lightW = clamp(dot(worldNormal, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+          float facingW = clamp(viewNormal.z * 0.5 + 0.5, 0.0, 1.0);
           gl_FragColor = vec4(uGroupId, lightW, facingW, 1.0);
         }
       `,
@@ -149,7 +179,7 @@ function previewOf(model) {
   const view = model.clone(true);
   view.traverse((o) => {
     if (!o.isMesh) return;
-    const tMat = o.name === 'BodyBib_LayeredClumps' || o.name.startsWith('BodyBib_LegLockTufts_')
+    const tMat = o.name === 'BodyBib_LayeredClumps' || o.name.startsWith('BodyBib_LegLockTufts_') || o.name.startsWith('G_ChestMane_Row_')
       ? maneToon(o.material)
       : toon(o.material);
     o.material = tMat;
@@ -162,7 +192,9 @@ function previewOf(model) {
 const params = {
   ...DEFAULTS,
   ...STUDY_ANATOMY_DEFAULTS,
+  ...MANE_G_DEFAULTS,
   ...MODEL_PRESETS.persian_sandy_fur,
+  ...sandyLegCoat,
   silhouetteClumpDensity: MODEL_PRESETS.persian_sandy_fur.silhouetteClumpDensity,
   silhouetteClumpLength: MODEL_PRESETS.persian_sandy_fur.silhouetteClumpLength,
   silhouetteClumpWidth: MODEL_PRESETS.persian_sandy_fur.silhouetteClumpWidth,
@@ -174,14 +206,36 @@ const params = {
   outlineWidth: 1.35,
   outlineOpacity: 0.92,
   interiorCreases: 0.65,
+  furEdgeBreakup: 0.32,
+  bellyFringe: 0.85,
 };
 let model, preview;
+function addPersisGMane(root, maneParams) {
+  // Build both G rows directly on Persis's current anatomy. This keeps every
+  // mane control live and lets the source surface follow its body morphs.
+  addPersianManeG(root, maneParams, renderer.capabilities.getMaxAnisotropy());
+  // Remove the legacy bib and neck fillers after the rows have fitted to them.
+  preparePersisCoat(root);
+}
 function rebuild() {
   const t0 = performance.now();
   if (preview) scene.remove(preview);
-  model = furSelection.model === 'Sandy · Experiment I' || furSelection.model === 'Sandy · Leg-Lock Mane'
-    ? buildFurStudyCat(params)
-    : buildPersianCat(params);
+  disposePersianManeGTextures();
+  const hasGMane = furSelection.model === G_FUR_MODEL || furSelection.model === PERSIS_FUR_MODEL;
+  const isFurStudyCoat = hasGMane || furSelection.model === 'Sandy · Experiment I' || furSelection.model === 'Sandy · Leg-Lock Mane';
+  const activeStudyMorphs = Object.fromEntries(
+    Object.keys(STUDY_MORPHS).map((key) => [key, params[key] ?? STUDY_DEFAULTS[key]]),
+  );
+  const studyParams = hasGMane
+    ? { ...STUDY_DEFAULTS, ...furModels[furSelection.model], ...activeStudyMorphs }
+    : params;
+  model = isFurStudyCoat ? buildFurStudyCat(studyParams) : buildPersianCat(params);
+  if (hasGMane) {
+    const isPersis = furSelection.model === PERSIS_FUR_MODEL;
+    const maneParams = { ...studyParams, ...furModels[furSelection.model] };
+    if (isPersis) addPersisGMane(model, maneParams);
+    else addPersianManeG(model, maneParams, renderer.capabilities.getMaxAnisotropy());
+  }
   preview = previewOf(model);
   scene.add(preview);
   let tris = 0;
@@ -218,6 +272,7 @@ const normalRT = new THREE.WebGLRenderTarget(initW, initH, {
   depthBuffer: true,
 });
 const normalMat = new THREE.MeshNormalMaterial();
+const maneNormalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
 
 const outlinePostMat = new THREE.ShaderMaterial({
   uniforms: {
@@ -231,7 +286,12 @@ const outlinePostMat = new THREE.ShaderMaterial({
     uFar: { value: camera.far },
     uOutlineWidth: { value: params.outlineWidth },
     uOutlineOpacity: { value: params.outlineOpacity },
+    uManeSilhouetteInk: { value: params.maneSilhouetteInk },
+    uManeEnabled: { value: 0 },
     uInteriorCreases: { value: params.interiorCreases },
+    uFurEdgeBreakup: { value: params.furEdgeBreakup },
+    uBellyFringe: { value: params.bellyFringe },
+    uGravityScreen: { value: new THREE.Vector2(0, -1) },
     uInkColor: { value: new THREE.Color(0x42352f) },
   },
   vertexShader: /* glsl */`
@@ -253,9 +313,20 @@ const outlinePostMat = new THREE.ShaderMaterial({
     uniform float uFar;
     uniform float uOutlineWidth;
     uniform float uOutlineOpacity;
+    uniform float uManeSilhouetteInk;
+    uniform float uManeEnabled;
     uniform float uInteriorCreases;
+    uniform float uFurEdgeBreakup;
+    uniform float uBellyFringe;
+    uniform vec2 uGravityScreen;
     uniform vec3 uInkColor;
     varying vec2 vUv;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
 
     float groupId(vec4 m) {
       return m.a < 0.5 ? 0.0 : floor(m.r * 16.0 + 0.5);
@@ -267,17 +338,15 @@ const outlinePostMat = new THREE.ShaderMaterial({
       vec4 sceneCol = texture2D(tScene, vUv);
       vec4 cMask = texture2D(tMask, vUv);
       float cId = groupId(cMask);
-      float maneFactor = step(11.5, cId);
+      float maneFactor = step(11.5, cId) * (1.0 - step(12.5, cId)) * uManeEnabled;
       float cDist = viewDist(vUv);
 
       // Subtle hand-inked pressure variation + heavier strokes on shadowed undersides
       vec2 sc = gl_FragCoord.xy / max(1.0, uDpr);
       float wobble = 1.0 + 0.14 * sin(sc.x * 0.055 + cos(sc.y * 0.043) * 1.3) * cos(sc.y * 0.061);
       float lightW = cId > 0.5 ? cMask.g : 0.45;
-      float weightScale = mix(1.35, 0.72, smoothstep(0.15, 0.9, lightW))
-        * mix(1.0, 1.22, maneFactor);
-      float maneWobble = 1.0 + (wobble - 1.0) * mix(1.0, 0.48, maneFactor);
-      float pxRadius = uOutlineWidth * uDpr * maneWobble * weightScale;
+      float weightScale = mix(1.35, 0.72, smoothstep(0.15, 0.9, lightW));
+      float pxRadius = uOutlineWidth * uDpr * wobble * weightScale;
       vec2 texel = pxRadius / uResolution;
 
       vec2 dirs[8];
@@ -291,6 +360,8 @@ const outlinePostMat = new THREE.ShaderMaterial({
       dirs[7] = vec2(-0.7071, -0.7071);
 
       float outerCov = 0.0;
+      float bodyOuterCov = 0.0;
+      float maneOuterCov = 0.0;
       float partCov = 0.0;
       float creaseCov = 0.0;
       float normalCov = 0.0;
@@ -311,9 +382,12 @@ const outlinePostMat = new THREE.ShaderMaterial({
             fgLightSum += nMask.g;
             fgCount += 1.0;
           }
+          float neighborMane = step(11.5, nId) * (1.0 - step(12.5, nId)) * uManeEnabled;
           // 1. Outer silhouette edge (straddling foreground/background)
           if ((cId > 0.5 && nId < 0.5) || (cId < 0.5 && nId > 0.5)) {
             outerCov += tapWeight;
+            if (cId > 12.5 || nId > 12.5) bodyOuterCov += tapWeight;
+            maneOuterCov += tapWeight * max(maneFactor, neighborMane);
           } else if (cId > 0.5 && nId > 0.5) {
             float nDist = viewDist(uv);
             // 2. Anatomical part boundary (drawn primarily at the occluding edge)
@@ -321,7 +395,8 @@ const outlinePostMat = new THREE.ShaderMaterial({
               // Bib locks overlap the torso as a coat layer. Ink their ridges
               // and outside contour, but hide the broad internal join.
               bool bibJoin = max(cId, nId) > 11.5 && min(cId, nId) < 11.5;
-              if (!bibJoin && nDist <= cDist + 0.004) {
+              bool bodyFurJoin = max(cId, nId) > 12.5 && min(cId, nId) < 12.5;
+              if (!bibJoin && !bodyFurJoin && nDist <= cDist + 0.004) {
                 partCov += tapWeight;
               }
             } else {
@@ -339,20 +414,68 @@ const outlinePostMat = new THREE.ShaderMaterial({
         }
       }
 
-      float outerEdge = smoothstep(0.5, 2.8, outerCov);
+      // Keep ordinary outlines clean. Only the torso receives strand-like
+      // breakup, so facial and limb contours do not turn into screen noise.
+      float bodyEdgeNoise = hash12(floor(sc * vec2(0.28, 0.24)) + vec2(floor(cDist * 13.0), 4.0));
+      float bodyEdgeJitter = (bodyEdgeNoise - 0.5) * 1.1 * uFurEdgeBreakup;
+      float otherOuterCov = max(0.0, outerCov - bodyOuterCov - maneOuterCov);
+      float outerEdge = max(
+        smoothstep(0.5, 2.8, otherOuterCov),
+        smoothstep(0.5 + bodyEdgeJitter, 2.8 + bodyEdgeJitter, bodyOuterCov)
+      );
+      // Use the same coverage thresholds as the shared contour; the strength
+      // control below only fades this contour without changing its character.
+      // Trace only the mane's true outer silhouette. A mask boundary against
+      // the torso can run through the sheet and create a false split down its
+      // center, while the body remains a single continuous coat underneath.
+      float maneOuterEdge = smoothstep(0.5, 2.8, maneOuterCov);
+      float maneContourEdge = maneOuterEdge;
+
+      // Extend a sparse set of tapered pixels beyond the downward-facing
+      // torso contour. Sampling the existing body mask keeps this view-only:
+      // no strands, cards, vertices, or triangles are added to the mesh.
+      vec2 gravity = normalize(uGravityScreen);
+      vec2 across = vec2(-gravity.y, gravity.x);
+      float bodyHitDist = 0.0;
+      vec2 bodyHitUv = vUv;
+      for (int i = 1; i <= 7; i++) {
+        float sampleDist = float(i) * 1.25;
+        vec2 sampleUv = clamp(vUv - gravity * (sampleDist * uDpr / uResolution), vec2(0.0), vec2(1.0));
+        vec4 sampleMask = texture2D(tMask, sampleUv);
+        if (groupId(sampleMask) > 12.5) {
+          bodyHitDist = sampleDist;
+          bodyHitUv = sampleUv;
+          break;
+        }
+      }
+      float acrossPx = dot(sc, across);
+      float furCell = floor(acrossPx / 3.2);
+      float furSeed = hash12(vec2(furCell, 19.0));
+      float furChoice = hash12(vec2(furCell, 43.0));
+      float hairWidth = mix(0.38, 0.82, furSeed);
+      float hairCenter = (fract(acrossPx / 3.2 + furSeed * 0.63) - 0.5) * 3.2;
+      float hairLine = 1.0 - smoothstep(hairWidth, hairWidth + 0.42, abs(hairCenter));
+      float hairLength = mix(2.5, 8.0, hash12(vec2(furCell, 71.0)));
+      float hairAlong = smoothstep(0.35, 1.0, bodyHitDist)
+        * (1.0 - smoothstep(hairLength - 0.8, hairLength, bodyHitDist));
+      float exteriorPixel = 1.0 - step(0.5, cId);
+      float bellyFringe = hairLine * hairAlong * step(0.48, furChoice) * exteriorPixel * uBellyFringe;
+      vec3 bodyFurTint = texture2D(tScene, bodyHitUv).rgb;
       float partEdge = smoothstep(0.7, 3.2, partCov) * mix(0.88, 0.94, maneFactor);
-      float creaseEdge = smoothstep(0.7, 3.4, creaseCov) * uInteriorCreases * 0.72;
+      float creaseEdge = smoothstep(0.7, 3.4, creaseCov) * uInteriorCreases * 0.72
+        * mix(1.0, 0.12, maneFactor);
       float normalEdge = smoothstep(1.2, 4.1, normalCov) * uInteriorCreases
         * 0.42 * mix(1.0, 0.15, maneFactor);
       float edge = clamp(max(max(outerEdge, partEdge), max(creaseEdge, normalEdge)), 0.0, 1.0);
 
       float avgLight = fgCount > 0.0 ? fgLightSum / fgCount : 0.5;
-      float shadowInk = mix(0.72, 0.82, maneFactor);
-      float lightOpacity = mix(1.0, shadowInk, smoothstep(0.55, 0.95, avgLight));
+      float lightOpacity = mix(1.0, 0.72, smoothstep(0.55, 0.95, avgLight));
       vec3 baseInk = mix(uInkColor, sceneCol.rgb * 0.32, 0.22);
-      vec3 maneInk = mix(uInkColor, sceneCol.rgb * 0.5, 0.34);
-      vec3 tintedInk = mix(baseInk, maneInk, maneFactor);
-      vec3 col = mix(sceneCol.rgb, tintedInk, edge * uOutlineOpacity * lightOpacity);
+      // Use the exact shared ink for every part, including G's sheet and its
+      // torso seam. The mane strength control fades only its contour coverage.
+      vec3 col = mix(sceneCol.rgb, baseInk, edge * uOutlineOpacity * lightOpacity);
+      col = mix(col, baseInk, maneContourEdge * uManeSilhouetteInk * uOutlineOpacity * lightOpacity);
+      col = mix(col, bodyFurTint * mix(0.68, 1.06, furSeed), bellyFringe * 0.92);
 
       gl_FragColor = vec4(col, 1.0);
       #include <tonemapping_fragment>
@@ -541,6 +664,8 @@ gui.add(modelSelection, 'model', modelPresets).name('Model preset').onChange((na
   for (const [key, meta] of Object.entries(MORPHS)) if (meta.group === 'Fur') params[key] = furModels[activeFurModel][key] ?? DEFAULTS[key];
   Object.assign(params, furModels[activeFurModel]);
   syncExperimentSliders();
+  syncManeGControls();
+  syncFurControlPanels();
   gui.controllersRecursive().forEach((c) => c.updateDisplay());
   rebuild();
 });
@@ -566,30 +691,72 @@ const defaultFurControls = {
   silhouetteTail: DEFAULTS.tailFurAmount,
   fluff: DEFAULTS.fluff,
 };
+// G uses Sandy's complete coat profile across the body, belly, cheeks, legs,
+// and tail. Its two rows replace the ordinary chest clumps; keep Persian ivory.
+const sandyFurCoatDefaults = Object.fromEntries(
+  Object.keys(STUDY_MORPHS)
+    .filter((key) => STUDY_MORPHS[key].group === 'Fur' && STUDY_DEFAULTS[key] !== undefined)
+    .map((key) => [key, MODEL_PRESETS.persian_sandy_fur[key] ?? STUDY_DEFAULTS[key]]),
+);
+const gFullCoatDefaults = { ...sandyFurCoatDefaults, chestShoulderFurAmount: 0 };
 const furModels = {
   'Persian default coat': { ...defaultFurControls, maneFurStyle: 'layered' },
-  'Sandy · Experiment I': { ...MODEL_PRESETS.persian_sandy_fur, maneFurStyle: 'layered' },
-  'Sandy · Leg-Lock Mane': { ...MODEL_PRESETS.persian_sandy_fur, maneFurStyle: 'leg-sparse' },
+  'Sandy · Experiment I': { ...MODEL_PRESETS.persian_sandy_fur, ...sandyLegCoat, maneFurStyle: 'layered' },
+  'Sandy · Leg-Lock Mane': { ...MODEL_PRESETS.persian_sandy_fur, ...sandyLegCoat, maneFurStyle: 'leg-sparse' },
+  // Sandy's full coat plus the two live G chest mane rows.
+  'G · Full fur model': { furColour: STUDY_DEFAULTS.furColour, ...gFullCoatDefaults, ...sandyLegCoat, maneFurStyle: 'layered', ...MANE_G_DEFAULTS },
+  // Persis uses the same Sandy coat and G mane, with its leg coat controls.
+  Persis: {
+    furColour: STUDY_DEFAULTS.furColour,
+    ...gFullCoatDefaults,
+    ...sandyLegCoat,
+    legFurStreakAmount: MODEL_PRESETS.persian_sandy_fur.furStreakAmount,
+    legFurFluff: MODEL_PRESETS.persian_sandy_fur.fluff,
+    legFurStreakLength: MODEL_PRESETS.persian_sandy_fur.furStreakLength,
+    legFurStreakChunkSize: MODEL_PRESETS.persian_sandy_fur.furStreakChunkSize,
+    legFurRootShade: MODEL_PRESETS.persian_sandy_fur.furRootShade,
+    legFurTipHighlight: MODEL_PRESETS.persian_sandy_fur.furTipHighlight,
+    maneFurStyle: 'layered',
+    ...MANE_G_DEFAULTS,
+  },
 };
+const G_FUR_MODEL = 'G · Full fur model';
+const PERSIS_FUR_MODEL = 'Persis';
+const G_MANE_MODELS = new Set([G_FUR_MODEL, PERSIS_FUR_MODEL]);
+function activeGManeModel() {
+  return G_MANE_MODELS.has(furSelection.model) ? furSelection.model : G_FUR_MODEL;
+}
 const furSelection = { model: 'Sandy · Experiment I' };
 let activeFurModel = furSelection.model;
 gui.add(furSelection, 'model', Object.keys(furModels)).name('Fur model').onChange((name) => {
   const fur = furModels[name];
-  for (const [key, meta] of Object.entries(MORPHS)) if (meta.group === 'Fur') params[key] = fur[key] ?? DEFAULTS[key];
+  for (const [key, meta] of Object.entries(MORPHS)) {
+    if (meta.group !== 'Fur') continue;
+    // Use the selected coat profile for every region; Persis overrides only
+    // the layered-leg geometry's local density, volume, length, and width.
+    params[key] = fur[key] ?? DEFAULTS[key];
+  }
   Object.assign(params, fur);
-  applyFurModelControls(fur);
+  if (!G_MANE_MODELS.has(name)) applyFurModelControls(fur);
   activeFurModel = name;
   syncExperimentSliders();
+  syncManeGControls();
+  syncFurControlPanels();
   gui.controllersRecursive().forEach((c) => c.updateDisplay());
   rebuild();
 });
-const experimentI = gui.addFolder('Fur model controls');
+const experimentI = gui.addFolder('Sandy full coat');
 const experimentControls = {};
+const sandyLegControllers = {};
 function syncExperimentSliders() {
   const preset = furModels[activeFurModel];
-  for (const [control] of Object.entries(experimentControls)) params[control] = preset[control];
+  for (const [control] of Object.entries(experimentControls)) params[control] = preset[control] ?? defaultFurControls[control];
   params.fluff = preset.fluff;
   for (const controller of Object.values(experimentControls)) controller.updateDisplay();
+  for (const [key, controller] of Object.entries(sandyLegControllers)) {
+    params[key] = preset[key] ?? STUDY_DEFAULTS[key];
+    controller.updateDisplay();
+  }
 }
 function applyFurModelControls(fur) {
   const pairs = {
@@ -625,13 +792,120 @@ experimentI.add(params, 'fluff', 0, 2, 0.05).name('Coat volume').onFinishChange(
   furModels[furSelection.model].fluff = value;
   rebuild();
 });
+const sandyLegFolder = gui.addFolder('Sandy layered leg coat');
+for (const [key, label, min, max, step] of [
+  ['legFurAmount', 'Leg coat amount', 0, 2, 0.05],
+  ['legFurLayerCount', 'Leg coat rows', 2, 9, 1],
+  ['legFurOverlap', 'Leg row overlap', 0.3, 1.5, 0.025],
+  ['legFurFlowSpread', 'Leg flow spread', 0, 0.8, 0.025],
+  ['legFurShoulderReach', 'Leg shoulder reach', 0, 4, 0.025],
+  ['legFurFootReach', 'Leg foot reach', 0, 3, 0.025],
+]) {
+  sandyLegControllers[key] = sandyLegFolder.add(params, key, min, max, step)
+    .name(label)
+    .onFinishChange((value) => {
+      params[key] = value;
+      furModels[furSelection.model][key] = value;
+      rebuild();
+    });
+}
 experimentI.open();
+
+const experimentG = gui.addFolder('G chest mane');
+const maneGControllers = {};
+const maneGPalettes = {
+  persian: { maneLockColor: '#c6b9aa', maneShadowColor: '#786d65', maneHighlightColor: '#fbf5ec' },
+  maineCoon: { maneLockColor: '#9a7049', maneShadowColor: '#45342a', maneHighlightColor: '#e1c29a' },
+  blueSmoke: { maneLockColor: '#81848a', maneShadowColor: '#43474d', maneHighlightColor: '#e8e7e2' },
+};
+function updateManeGControl(key, value) {
+  params[key] = value;
+  furModels[activeGManeModel()][key] = value;
+  if (G_MANE_MODELS.has(furSelection.model)) rebuild();
+}
+function syncManeGControls() {
+  for (const controller of Object.values(maneGControllers)) controller.updateDisplay();
+}
+function syncFurControlPanels() {
+  const isSandyCoat = furSelection.model === 'Sandy · Experiment I'
+    || furSelection.model === 'Sandy · Leg-Lock Mane';
+  const isPersis = furSelection.model === PERSIS_FUR_MODEL;
+  sandyLegFolder.show(isSandyCoat || isPersis || furSelection.model === G_FUR_MODEL);
+  experimentI.show(isSandyCoat);
+  if (G_MANE_MODELS.has(furSelection.model)) {
+    experimentG.show();
+    experimentG.open();
+  } else {
+    experimentG.hide();
+    experimentI.show(isSandyCoat);
+  }
+}
+maneGControllers.maneDrop = experimentG.add(params, 'maneDrop', 0.6, 1.5, 0.05).name('Mane drop').onFinishChange((value) => updateManeGControl('maneDrop', value));
+maneGControllers.manePuff = experimentG.add(params, 'manePuff', 0, 2, 0.05).name('Chest puff').onFinishChange((value) => updateManeGControl('manePuff', value));
+maneGControllers.maneCenterVDepth = experimentG.add(params, 'maneCenterVDepth', 0.5, 1.6, 0.05).name('Center V depth').onFinishChange((value) => updateManeGControl('maneCenterVDepth', value));
+maneGControllers.maneTipCount = experimentG.add(params, 'maneTipCount', 7, 15, 1).name('Tip count').onFinishChange((value) => updateManeGControl('maneTipCount', value));
+maneGControllers.maneTipTaper = experimentG.add(params, 'maneTipTaper', 0, 2, 0.05).name('Center-to-side taper').onFinishChange((value) => updateManeGControl('maneTipTaper', value));
+maneGControllers.maneTipWidth = experimentG.add(params, 'maneTipWidth', 0.65, 1.6, 0.05).name('Tip width').onFinishChange((value) => updateManeGControl('maneTipWidth', value));
+maneGControllers.maneTipSharpness = experimentG.add(params, 'maneTipSharpness', 0.46, 1.3, 0.02).name('Tip sharpness').onFinishChange((value) => updateManeGControl('maneTipSharpness', value));
+maneGControllers.maneTipNaturalness = experimentG.add(params, 'maneTipNaturalness', 0, 1, 0.05).name('Tip naturalness').onFinishChange((value) => updateManeGControl('maneTipNaturalness', value));
+maneGControllers.maneRootHeight = experimentG.add(params, 'maneRootHeight', -5, 5, 0.25).name('Root height').onFinishChange((value) => updateManeGControl('maneRootHeight', value));
+maneGControllers.manePaintContrast = experimentG.add(params, 'manePaintContrast', 0, 1.5, 0.05).name('Paint contrast').onFinishChange((value) => updateManeGControl('manePaintContrast', value));
+maneGControllers.maneSilhouetteInk = experimentG.add(params, 'maneSilhouetteInk', 0, 1, 0.01).name('Mane outline strength').onChange((value) => {
+  params.maneSilhouetteInk = value;
+  furModels[activeGManeModel()].maneSilhouetteInk = value;
+});
+maneGControllers.maneLockSeamInk = experimentG.add(params, 'maneLockSeamInk', 0, 1, 0.01).name('Lock seam ink').onFinishChange((value) => updateManeGControl('maneLockSeamInk', value));
+maneGControllers.manePalette = experimentG.add(params, 'manePalette', {
+  'Persian ivory': 'persian', 'Maine Coon brown tabby': 'maineCoon', 'Blue smoke': 'blueSmoke', Custom: 'custom',
+}).name('Paint palette').onChange((palette) => {
+  params.manePalette = palette;
+  if (maneGPalettes[palette]) Object.assign(params, maneGPalettes[palette]);
+  Object.assign(furModels[activeGManeModel()], {
+    manePalette: palette,
+    maneLockColor: params.maneLockColor,
+    maneShadowColor: params.maneShadowColor,
+    maneHighlightColor: params.maneHighlightColor,
+  });
+  syncManeGControls();
+  if (G_MANE_MODELS.has(furSelection.model)) rebuild();
+});
+for (const [key, label] of [['maneLockColor', 'Lock color'], ['maneShadowColor', 'Shadow color'], ['maneHighlightColor', 'Highlight color']]) {
+  maneGControllers[key] = experimentG.addColor(params, key).name(label).onChange((value) => {
+    params.manePalette = 'custom';
+    furModels[activeGManeModel()][key] = value;
+    furModels[activeGManeModel()].manePalette = 'custom';
+    maneGControllers.manePalette.updateDisplay();
+    if (G_MANE_MODELS.has(furSelection.model)) rebuild();
+  });
+}
+for (const [key, label] of [['maneUpperRow', 'Add smaller upper row'], ['maneUpperRowPuff', 'Upper row chest puff'], ['maneUpperRowSize', 'Upper row size'], ['maneRowOverlap', 'Row overlap']]) {
+  if (key === 'maneUpperRow') {
+    maneGControllers[key] = experimentG.add(params, key).name(label).onChange((value) => updateManeGControl(key, value));
+  } else {
+    const [min, max, step] = key === 'maneUpperRowPuff' ? [0, 2, 0.05]
+      : key === 'maneUpperRowSize' ? [0.35, 0.95, 0.05] : [0, 1, 0.05];
+    maneGControllers[key] = experimentG.add(params, key, min, max, step).name(label).onFinishChange((value) => updateManeGControl(key, value));
+  }
+}
+for (const [key, label, min, max, step] of [
+  ['maneSideWrap', 'Mane side wrap', 70, 100, 1],
+  ['maneOuterRootReach', 'Base seam reach', 80, 98, 1],
+  ['maneSideTuck', 'Side tuck depth', 0, 8, 0.25],
+  ['maneSideRise', 'Side root rise', -4, 10, 0.25],
+  ['maneSideBlendStart', 'Side blend start', 20, 75, 1],
+]) {
+  maneGControllers[key] = experimentG.add(params, key, min, max, step).name(label).onFinishChange((value) => updateManeGControl(key, value));
+}
+experimentG.hide();
+syncFurControlPanels();
 
 const view = gui.addFolder('View');
 view.add(params, 'outline');
 view.add(params, 'outlineWidth', 0.5, 3.0, 0.05);
 view.add(params, 'outlineOpacity', 0.0, 1.0, 0.02);
 view.add(params, 'interiorCreases', 0.0, 1.0, 0.05);
+view.add(params, 'furEdgeBreakup', 0.0, 1.0, 0.05).name('Fur edge breakup');
+view.add(params, 'bellyFringe', 0.0, 1.0, 0.05).name('Belly fringe');
 
 function resetMorphs() {
   Object.assign(params, DEFAULTS, morphSelection.source === 'fur-study' ? STUDY_ANATOMY_DEFAULTS : {}, furModels[furSelection.model]);
@@ -659,6 +933,14 @@ function randomizeMorphs() {
 function currentMorphs() {
   const diff = {};
   for (const key of Object.keys(DEFAULTS)) if (params[key] !== DEFAULTS[key]) diff[key] = params[key];
+  if (G_MANE_MODELS.has(furSelection.model)) {
+    for (const key of Object.keys(MANE_G_DEFAULTS)) if (params[key] !== MANE_G_DEFAULTS[key]) diff[key] = params[key];
+  }
+  if (furSelection.model === PERSIS_FUR_MODEL) {
+    for (const key of ['legFurStreakAmount', 'legFurFluff', 'legFurStreakLength', 'legFurStreakChunkSize', 'legFurRootShade', 'legFurTipHighlight']) {
+      diff[key] = furModels[PERSIS_FUR_MODEL][key];
+    }
+  }
   return diff;
 }
 async function copyMorphs() {
@@ -672,7 +954,7 @@ const actions = gui.addFolder('Actions');
 actions.add({ reset: resetMorphs }, 'reset').name('Reset to base Persian');
 actions.add({ randomize: randomizeMorphs }, 'randomize').name('Random cat');
 actions.add({ copy: copyMorphs }, 'copy').name('Copy morph settings');
-actions.add({ save: () => saveToRepo(modelSelection.model) }, 'save').name('Save .glb to repo');
+actions.add({ save: () => saveToRepo(furSelection.model === G_FUR_MODEL ? 'persian_fur_g' : furSelection.model === PERSIS_FUR_MODEL ? 'persis' : modelSelection.model) }, 'save').name('Save .glb to repo');
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -697,7 +979,17 @@ function renderFrame() {
 
   outlinePostMat.uniforms.uOutlineWidth.value = params.outlineWidth;
   outlinePostMat.uniforms.uOutlineOpacity.value = params.outlineOpacity;
+  const maneInkActive = G_MANE_MODELS.has(furSelection.model);
+  outlinePostMat.uniforms.uManeEnabled.value = maneInkActive ? 1 : 0;
+  outlinePostMat.uniforms.uManeSilhouetteInk.value = params.maneSilhouetteInk;
   outlinePostMat.uniforms.uInteriorCreases.value = params.interiorCreases;
+  outlinePostMat.uniforms.uFurEdgeBreakup.value = params.furEdgeBreakup;
+  outlinePostMat.uniforms.uBellyFringe.value = params.bellyFringe;
+  camera.updateMatrixWorld();
+  const viewDown = new THREE.Vector3(0, -1, 0).transformDirection(camera.matrixWorldInverse);
+  if (Math.hypot(viewDown.x, viewDown.y) > 1e-4) {
+    outlinePostMat.uniforms.uGravityScreen.value.set(viewDown.x, viewDown.y).normalize();
+  }
 
   // Pass 1: shaded toon scene + depth
   renderer.setRenderTarget(sceneRT);
@@ -722,7 +1014,7 @@ function renderFrame() {
   // Pass 3: view-space normal buffer for shallow interior folds and coat ridges.
   preview.traverse((o) => {
     if (!o.isMesh) return;
-    o.material = normalMat;
+    o.material = o.name.startsWith('G_ChestMane_Row_') ? maneNormalMat : normalMat;
     o.visible = Boolean(o.userData.maskMat);
   });
   renderer.setRenderTarget(normalRT);
