@@ -1,9 +1,9 @@
 # CaDS — Design Decisions
 
 - **Document ID:** DOC-DEC-001
-- **Version:** 0.2
+- **Version:** 0.3
 - **Status:** Active decision log
-- **Last updated:** 2026-11-13
+- **Last updated:** 2026-12-07
 
 This log distinguishes confirmed direction from proposals and unresolved questions. An idea is not a commitment until recorded as accepted. Dates indicate when the decision was recorded in the design process.
 
@@ -19,7 +19,7 @@ This log distinguishes confirmed direction from proposals and unresolved questio
 | DEC-006 | Districts should feel seamlessly connected; streaming may occur behind the scenes | Accepted | Continuous world feel with scalable loading |
 | DEC-007 | Initial target platforms are PC and mobile | Accepted target | Requires scalable simulation and adaptable input/UI |
 | DEC-008 | Engine is Godot 4 | Accepted | Project technology choice |
-| DEC-009 | Visual direction is vibrant hand-painted 3D storybook | Accepted direction | Establishes visual identity |
+| DEC-009 | Visual direction is vibrant hand-painted 3D storybook | Superseded by DEC-032 | Establishes visual identity |
 | DEC-010 | Flexible elevated/isometric-leaning camera with closer interaction and indoor views | Accepted direction | Balances readability and embodiment |
 | DEC-011 | Adoption is a possible outcome, not a mandatory ending | Accepted | Belonging is not reduced to ownership |
 | DEC-012 | Cat ageing is automatic and derived from the authoritative in-game world clock | Accepted | Supports consistent ageing, schedules and long-term simulation |
@@ -42,6 +42,7 @@ This log distinguishes confirmed direction from proposals and unresolved questio
 | DEC-029 | Dedicated animal-welfare organisations and their operational management are deferred to a possible future expansion/DLC | Accepted scope decision | Protects base-game focus and production scope |
 | DEC-030 | The base game retains the veterinary clinic role required by the Nine Lives recovery concept; institutional rescue/shelter/adoption management is not a base-game requirement | Accepted scope boundary | Preserves core recovery logic without importing the larger institutional ecosystem |
 | DEC-031 | Repository begins public and may be made private later by the owner | Accepted current setup | Records the initial repository decision |
+| DEC-032 | Visual direction is vibrant, hand-drawn 2.5D storybook: 2D illustrated character/prop sprites inside a 3D Godot world (Cult of the Lamb style) | Accepted direction (supersedes DEC-009) | Delivers warm hand-drawn storybook art much faster for cats, humans, and props and scales cleanly to mobile (DEC-007), while keeping real 3D verticality, shadows, and depth sorting for feline traversal (benches, fences, counters, rooftops). Gameplay remains grounded in docs/00_foundation/GAME_VISION.md; references/game_style_targets/2.5d_storybook_visual_target.jpg captures the visual target only. |
 
 ## 2. Confirmed direction requiring detailed design
 
