@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CaDS · Cat Viewer</title>
+  <style>
+    :root{color-scheme:dark;--ink:#28231e;--paper:#f4e3c7;--edge:#9d7c52}
+    *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}
+    body{background:#252723;color:#f7ead6;font:14px/1.35 Inter,ui-sans-serif,system-ui,sans-serif}
+    button,select,input{font:inherit}button{cursor:pointer}
+    .topbar{height:68px;display:flex;align-items:center;gap:24px;padding:0 22px;background:linear-gradient(#34342f,#20211f);border-bottom:1px solid #625d52;box-shadow:0 4px 16px #0007;position:relative;z-index:2}
+    .brand{color:#f4dfbd;font:700 26px/1 Georgia,serif;letter-spacing:.08em;padding-right:23px;border-right:1px solid #625d52}
+    .topbar h1{margin:0;color:#f7e5c8;font:600 clamp(16px,2vw,25px)/1.1 Georgia,serif;letter-spacing:.045em;text-transform:uppercase}
+    .hint{margin-left:auto;color:#c5bdad;font-size:12px}.studio{height:calc(100% - 68px);position:relative;overflow:hidden}
+    #viewport{position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#d4c59e,#a8b28d 35%,#6c806d 67%,#374b42)}
+    #viewport canvas{width:100%;height:100%;display:block}
+    .load-state{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);color:#fff2d8;text-shadow:0 2px 8px #000a;text-align:center;pointer-events:none}
+    .load-state strong{display:block;font:600 20px Georgia,serif}.load-state small{display:block;margin-top:7px}
+    .panel{position:absolute;top:22px;width:272px;max-height:calc(100% - 170px);overflow:auto;padding:14px;color:var(--ink);background:linear-gradient(#fff2d8,var(--paper));border:2px solid var(--edge);border-radius:12px;box-shadow:0 8px 22px #17171188,inset 0 1px #fff9;z-index:1}
+    .panel-left{left:22px}.panel-right{right:22px;width:225px}
+    .panel h2{margin:0 0 13px;padding:7px 9px;text-align:center;font:700 17px/1.15 Georgia,serif;color:#31251a;background:#e6c899;border:1px solid #a48255;border-radius:8px}
+    .panel h3{margin:15px 0 8px;padding-bottom:5px;border-bottom:1px solid #bca17c;color:#5d4730;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+    .morph-group{margin:13px 0 4px;border:1px solid #c6a982;border-radius:8px;background:#f8e9ce}
+    .morph-group summary{padding:8px 10px;color:#5d4730;font-weight:750;cursor:pointer;user-select:none}
+    .morph-group[open] summary{border-bottom:1px solid #c6a982}
+    .morph-group-body{padding:2px 10px 6px}
+    .field-label{display:block;margin:10px 0 5px;font-weight:650}select{width:100%;min-height:34px;padding:5px 9px;border:1px solid #92734e;border-radius:7px;color:#30261b;background:#fff5e2}
+    .muted-note{margin:7px 0 0;color:#705d48;font-size:11px}.control-row{margin:10px 0 12px}
+    .control-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}.control-head label{font-weight:650}
+    output{color:#775938;font-variant-numeric:tabular-nums;font-size:12px}input[type=range]{width:100%;accent-color:#8f6235}
+    .reset{width:100%;margin-top:10px;padding:8px 10px;border:1px solid #8e6a41;border-radius:7px;color:#35281b;background:#e6c899;font-weight:700}
+    .rig-status{display:flex;align-items:center;gap:7px;margin-top:12px;padding:8px;border-radius:7px;background:#e8d2af;color:#654c2e;font-size:11px}
+    .dot{width:8px;height:8px;border-radius:50%;background:#bb8240;box-shadow:0 0 0 3px #bb824022}
+    .coat-button{width:100%;min-height:36px;margin:0 0 7px;padding:7px 10px;border:1px solid #9c7d55;border-radius:8px;color:#34291e;background:#fff3dc;text-align:center;font-weight:650}
+    .coat-button[aria-pressed=true]{border-color:#694a2b;background:#e8c695;box-shadow:inset 0 0 0 1px #a27a4c}
+    .coat-swatch{display:inline-block;width:15px;height:15px;vertical-align:-3px;margin-right:7px;border:1px solid #5b4a37;border-radius:50%;background:var(--swatch)}
+    .view-label{position:absolute;top:19px;left:50%;transform:translateX(-50%);color:#fff6e6;text-shadow:0 2px 6px #000a;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
+    .axis{position:absolute;left:28px;bottom:34px;width:88px;height:88px;border:1px solid #f4e5c966;border-radius:50%;color:#f9efd9;text-shadow:0 1px 4px #111;pointer-events:none}
+    .axis:before,.axis:after{content:"";position:absolute;background:#f4e5c988}.axis:before{width:1px;height:64px;top:11px;left:43px}.axis:after{height:1px;width:64px;left:11px;top:43px}
+    .axis span{position:absolute;font-size:11px;font-weight:800}.axis .n{top:-5px;left:39px}.axis .x{left:3px;top:65px}.axis .y{right:3px;top:65px}
+    .axis .cube{left:31px;top:31px;width:25px;height:25px;display:grid;place-items:center;border:1px solid #fff9;border-radius:4px;background:#c1b394;color:#39372f;text-shadow:none;font-size:14px}
+    .animation-dock{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);min-width:400px;padding:10px 14px 9px;color:#32271b;background:linear-gradient(#f6e2bf,#e8c99a);border:2px solid #a58153;border-radius:12px;box-shadow:0 7px 18px #17171188;z-index:1}
+    .dock-title{margin:0 0 7px;text-align:center;font:700 13px Georgia,serif}.actions{display:flex;justify-content:center;gap:8px}
+    .action{width:74px;min-height:63px;padding:5px 4px;color:#36291c;background:#fff4df;border:1px solid #98774f;border-radius:8px}
+    .action .icon{display:block;font-size:20px;line-height:1.2}.action .name{display:block;margin-top:2px;font-size:11px;font-weight:700}
+    .action.active{background:#dfbc87;border-color:#694a2b}.action:disabled{cursor:not-allowed;opacity:.5}
+    .dock-note{margin-top:6px;color:#745a3c;text-align:center;font-size:10px}.status{position:absolute;right:24px;bottom:26px;color:#fff4e2;text-shadow:0 1px 5px #000b;font-size:11px;pointer-events:none}
+    @media(max-width:900px){.panel{width:235px;padding:11px}.panel-right{width:192px}.panel-left{left:10px}.panel-right{right:10px}.topbar{padding:0 13px;gap:13px}.hint{display:none}}
+    @media(max-width:650px){html,body{overflow:auto;min-height:100%}.topbar{height:58px}.brand{font-size:20px;padding-right:12px}.topbar h1{font-size:14px}.studio{min-height:1000px;height:calc(100% - 58px);overflow:visible}#viewport{height:510px}.panel{top:530px;max-height:375px}.panel-left{left:10px;width:calc(58% - 14px)}.panel-right{right:10px;width:calc(42% - 14px)}.animation-dock{bottom:auto;top:415px;min-width:0;width:95%}.axis{bottom:22px;left:13px;transform:scale(.75);transform-origin:bottom left}.status{bottom:15px;right:12px}}
+  </style>
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+  <header class="topbar"><div class="brand">CaDS</div><h1>3D Cat Viewer &amp; Morph Inspector</h1><div class="hint">Drag to orbit · Scroll to zoom</div></header>
+  <main class="studio">
+    <section id="viewport" aria-label="One cat on a display pedestal">
+      <div class="view-label">One model · neutral preview</div>
+      <div class="load-state" id="load-state"><strong>Loading cat model…</strong><small>Reading the morph study GLB</small></div>
+      <div class="axis" aria-hidden="true"><span class="n">N</span><span class="x">X</span><span class="y">Y</span><span class="cube">◆</span></div>
+      <div class="animation-dock"><p class="dock-title">Pose &amp; Animation</p><div class="actions">
+        <button class="action active" title="Neutral static preview"><span class="icon">◼</span><span class="name">Idle</span></button>
+        <button class="action" disabled title="Available after a walk rig and clip are added"><span class="icon">▶</span><span class="name">Walk</span></button>
+        <button class="action" disabled title="Available after a rig and meow clip are added"><span class="icon">♫</span><span class="name">Meow</span></button>
+        <button class="action" disabled title="Available after a rig and pounce clip are added"><span class="icon">✦</span><span class="name">Pounce</span></button>
+      </div><div class="dock-note">Walk, meow and pounce need a rig and animation clips.</div></div>
+      <div class="status" id="model-status">Starting viewer…</div>
+    </section>
+    <aside class="panel panel-left" aria-label="Rigging and morph controls">
+      <h2>Rigging &amp; Morph Targets</h2>
+      <label class="field-label" for="ear-select">Ear mesh</label>
+      <select id="ear-select"><option>Pointed · current model</option><option disabled>Folded · shape key needed</option></select>
+      <p class="muted-note">Ear variants need additional geometry or morph targets.</p>
+      <details class="morph-group" open>
+        <summary>Tail details</summary>
+        <div class="morph-group-body">
+          <p class="muted-note">Blend from the original raised tail to a low trailing curve with a softly lifted tip.</p>
+          <div class="control-row"><div class="control-head"><label for="tail-stance">Default tail stance</label><output id="tail-stance-value">Raised · 0%</output></div><input id="tail-stance" type="range" min="0" max="1" step="0.01" value="0"></div>
+        </div>
+      </details>
+      <label class="field-label" for="face-type">Face type</label><select id="face-type"><option value="neutral">Current proportions</option><option value="larger">Larger</option><option value="smaller">Smaller</option></select>
+      <details class="morph-group" open>
+        <summary>Torso</summary>
+        <div class="morph-group-body">
+          <p class="muted-note">Adjust overall length and width, then refine one torso region at a time.</p>
+          <div class="control-row"><div class="control-head"><label for="body-length">Body length</label><output id="body-length-value">0%</output></div><input id="body-length" type="range" min="0" max="1" step="0.01" value="0" data-shape="Body_Length"></div>
+          <div class="control-row"><div class="control-head"><label for="torso-width">Torso side width</label><output id="torso-width-value">0%</output></div><input class="signed-morph" id="torso-width" type="range" min="-1" max="1" step="0.01" value="0" data-positive="TorsoWider-2" data-negative="TorsoSides_Slimmer"></div>
+          <div class="control-row"><div class="control-head"><label for="chest-width">Chest width</label><output id="chest-width-value">0%</output></div><input class="signed-morph" id="chest-width" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Chest_Wider" data-negative="Chest_Narrower"></div>
+          <div class="control-row"><div class="control-head"><label for="belly-fullness">Belly fullness</label><output id="belly-fullness-value">0%</output></div><input class="signed-morph" id="belly-fullness" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Belly_Fuller" data-negative="Belly_Flatter"></div>
+          <div class="control-row"><div class="control-head"><label for="hip-width">Hip width</label><output id="hip-width-value">0%</output></div><input class="signed-morph" id="hip-width" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Hips_Wider" data-negative="Hips_Narrower"></div>
+          <div class="control-row"><div class="control-head"><label for="waist-taper">Waist taper</label><output id="waist-taper-value">0%</output></div><input class="signed-morph" id="waist-taper" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Waist_Tapered" data-negative="Waist_Straight"></div>
+          <div class="control-row"><div class="control-head"><label for="back-depth">Back contour</label><output id="back-depth-value">0%</output></div><input class="signed-morph" id="back-depth" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Back_Deeper" data-negative="Back_Shallower"></div>
+          <div class="control-row"><div class="control-head"><label for="arch-shape">Back arch</label><output id="arch-shape-value">0%</output></div><input id="arch-shape" type="range" min="0" max="1" step="0.01" value="0" data-shape="arch_shape"></div>
+        </div>
+      </details>
+      <details class="morph-group" open>
+        <summary>Paws</summary>
+        <div class="morph-group-body">
+          <p class="muted-note">Width and length adjust the whole paw; toe spread fans out the front of the paw. Each slider is independent and works in both directions.</p>
+          <h3>Overall paws</h3>
+          <div class="control-row"><div class="control-head"><label for="overall-paw-width">Paw width</label><output id="overall-paw-width-value">0%</output></div><input class="signed-morph" id="overall-paw-width" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Paw_Width_Wider" data-negative="Paw_Width_Narrower"></div>
+          <div class="control-row"><div class="control-head"><label for="overall-paw-length">Paw length</label><output id="overall-paw-length-value">0%</output></div><input class="signed-morph" id="overall-paw-length" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Paw_Length_Longer" data-negative="Paw_Length_Shorter"></div>
+          <div class="control-row"><div class="control-head"><label for="overall-toe-spread">Toe spread</label><output id="overall-toe-spread-value">0%</output></div><input class="signed-morph" id="overall-toe-spread" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Paw_Toes_Spread" data-negative="Paw_Toes_Closer"></div>
+          <h3>Forepaws</h3>
+          <div class="control-row"><div class="control-head"><label for="forepaw-width">Paw width</label><output id="forepaw-width-value">0%</output></div><input class="signed-morph" id="forepaw-width" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Forepaw_Width_Wider" data-negative="Forepaw_Width_Narrower"></div>
+          <div class="control-row"><div class="control-head"><label for="forepaw-length">Paw length</label><output id="forepaw-length-value">0%</output></div><input class="signed-morph" id="forepaw-length" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Forepaw_Length_Longer" data-negative="Forepaw_Length_Shorter"></div>
+          <div class="control-row"><div class="control-head"><label for="forepaw-toe-spread">Toe spread</label><output id="forepaw-toe-spread-value">0%</output></div><input class="signed-morph" id="forepaw-toe-spread" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Forepaw_Toes_Spread" data-negative="Forepaw_Toes_Closer"></div>
+          <h3>Hindpaws</h3>
+          <div class="control-row"><div class="control-head"><label for="hindpaw-width">Paw width</label><output id="hindpaw-width-value">0%</output></div><input class="signed-morph" id="hindpaw-width" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Hindpaw_Width_Wider" data-negative="Hindpaw_Width_Narrower"></div>
+          <div class="control-row"><div class="control-head"><label for="hindpaw-length">Paw length</label><output id="hindpaw-length-value">0%</output></div><input class="signed-morph" id="hindpaw-length" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Hindpaw_Length_Longer" data-negative="Hindpaw_Length_Shorter"></div>
+          <div class="control-row"><div class="control-head"><label for="hindpaw-toe-spread">Toe spread</label><output id="hindpaw-toe-spread-value">0%</output></div><input class="signed-morph" id="hindpaw-toe-spread" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Hindpaw_Toes_Spread" data-negative="Hindpaw_Toes_Closer"></div>
+        </div>
+      </details>
+      <details class="morph-group" open>
+        <summary>Forelegs</summary>
+        <div class="morph-group-body">
+          <p class="muted-note">Shape the front legs independently. The upper/lower split blends softly along the leg height; stance spacing moves both forelegs and paws together.</p>
+          <div class="control-row"><div class="control-head"><label for="foreleg-upper-thickness">Upper leg thickness</label><output id="foreleg-upper-thickness-value">0%</output></div><input class="signed-morph" id="foreleg-upper-thickness" type="range" min="-1" max="1" step="0.01" value="0" data-positive="upper_forelegs_thickness_upper" data-negative="upper_forelegs_thickness_lower"></div>
+          <div class="control-row"><div class="control-head"><label for="foreleg-lower-thickness">Lower leg thickness</label><output id="foreleg-lower-thickness-value">0%</output></div><input class="signed-morph" id="foreleg-lower-thickness" type="range" min="-1" max="1" step="0.01" value="0" data-positive="lower_forelegs_thickness_upper" data-negative="lower_forelegs_thickness_lower"></div>
+          <div class="control-row"><div class="control-head"><label for="foreleg-length">Leg length</label><output id="foreleg-length-value">0%</output></div><input class="signed-morph" id="foreleg-length" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Forelegs_Longer" data-negative="Forelegs_Shorter"></div>
+          <div class="control-row"><div class="control-head"><label for="foreleg-spacing">Stance spacing</label><output id="foreleg-spacing-value">0%</output></div><input class="signed-morph" id="foreleg-spacing" type="range" min="-1" max="1" step="0.01" value="0" data-positive="Forelegs_Stance_Wider" data-negative="Forelegs_Stance_Narrower"></div>
+        </div>
+      </details>
+      <h3>Legs</h3>
+      <div class="control-row"><div class="control-head"><label for="legs-long">Longer legs</label><output id="legs-long-value">0%</output></div><input id="legs-long" type="range" min="0" max="1" step="0.01" value="0" data-shape="Legs_Longer" data-opposite="Legs_Shorter"></div>
+      <div class="control-row"><div class="control-head"><label for="legs-short">Shorter legs</label><output id="legs-short-value">0%</output></div><input id="legs-short" type="range" min="0" max="1" step="0.01" value="0" data-shape="Legs_Shorter" data-opposite="Legs_Longer"></div>
+      <button class="reset" id="reset-all">Reset to baseline</button>
+      <div class="rig-status"><span class="dot"></span><span>Rig not added · morphs are active</span></div>
+    </aside>
+    <aside class="panel panel-right" aria-label="Coat and material previews">
+      <h2>Shaders &amp; Textures</h2>
+      <button class="coat-button" data-coat="white" aria-pressed="false"><span class="coat-swatch" style="--swatch:#eee9dc"></span>Solid White</button>
+      <button class="coat-button" data-coat="tabby" aria-pressed="true"><span class="coat-swatch" style="--swatch:repeating-linear-gradient(135deg,#706d67 0 3px,#c4bdb0 3px 6px)"></span>Tabby Stripe</button>
+      <button class="coat-button" data-coat="calico" aria-pressed="false"><span class="coat-swatch" style="--swatch:linear-gradient(135deg,#eee1c7 0 35%,#bd7041 36% 60%,#302d2c 61%)"></span>Calico Patches</button>
+      <button class="coat-button" data-coat="siamese" aria-pressed="false"><span class="coat-swatch" style="--swatch:radial-gradient(circle,#45372f 0 32%,#dcc8a4 34%)"></span>Siamese Points</button>
+      <button class="coat-button" data-coat="tuxedo" aria-pressed="false"><span class="coat-swatch" style="--swatch:linear-gradient(135deg,#252525 0 48%,#eee 49%)"></span>Tuxedo</button>
+      <p class="muted-note">Coat buttons are tint previews; tabby restores the embedded model texture.</p>
+      <h3>Head detail</h3>
+      <div class="control-row"><div class="control-head"><label for="head-size">Head size</label><output id="head-size-value">0%</output></div><input id="head-size" type="range" min="0" max="1" step="0.01" value="0" data-shape="Head_Larger" data-opposite="Head_Smaller"></div>
+      <div class="control-row"><div class="control-head"><label for="head-small">Smaller head</label><output id="head-small-value">0%</output></div><input id="head-small" type="range" min="0" max="1" step="0.01" value="0" data-shape="Head_Smaller" data-opposite="Head_Larger"></div>
+    </aside>
+  </main>
+  <script type="module">
+    import * as THREE from "three";
+    import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
+    import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+    const viewport=document.getElementById("viewport"),loadState=document.getElementById("load-state"),status=document.getElementById("model-status");
+    const scene=new THREE.Scene();scene.background=new THREE.Color("#829477");scene.fog=new THREE.Fog("#829477",4.5,10);
+    const camera=new THREE.PerspectiveCamera(34,1,.02,60);camera.position.set(.4,1.28,-2.9);
+    const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;viewport.prepend(renderer.domElement);
+    scene.add(new THREE.HemisphereLight("#fff4dc","#465347",2.1));
+    const key=new THREE.DirectionalLight("#fff0d2",3.2);key.position.set(-2.2,4.2,-3);key.castShadow=true;key.shadow.mapSize.set(1024,1024);scene.add(key);
+    const fill=new THREE.DirectionalLight("#bfd1df",1);fill.position.set(2.6,2.2,2.4);scene.add(fill);
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:"#77866e",roughness:.94}));ground.rotation.x=-Math.PI/2;ground.position.y=-.39;ground.receiveShadow=true;scene.add(ground);
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(.58,.64,.22,72),new THREE.MeshStandardMaterial({color:"#54483c",roughness:.82}));base.position.y=-.24;base.castShadow=true;base.receiveShadow=true;scene.add(base);
+    const top=new THREE.Mesh(new THREE.CylinderGeometry(.69,.67,.075,96),new THREE.MeshStandardMaterial({color:"#8d7961",roughness:.78}));top.position.y=-.0925;top.castShadow=true;top.receiveShadow=true;scene.add(top);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(.675,.013,8,96),new THREE.MeshStandardMaterial({color:"#c3a982",roughness:.62}));rim.rotation.x=Math.PI/2;rim.position.y=-.052;scene.add(rim);
+    const orbit=new OrbitControls(camera,renderer.domElement);orbit.target.set(0,.55,0);orbit.enableDamping=true;orbit.dampingFactor=.06;orbit.minDistance=1.15;orbit.maxDistance=4.8;orbit.maxPolarAngle=Math.PI*.49;
+    let catMeshes=[];const originals=new Map();const STORAGE_KEY="cads-morph-planner-v2";
+    function resize(){const w=viewport.clientWidth,h=viewport.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+    function setMorph(name,value){for(const mesh of catMeshes){const i=mesh.morphTargetDictionary?.[name];if(i!==undefined)mesh.morphTargetInfluences[i]=Number(value);}}
+    function installForelegMorphs(meshes){
+      const byGeometry=new Map();
+      for(const mesh of meshes){
+        const geometry=mesh.geometry,position=geometry.attributes.position,morphPositions=geometry.morphAttributes.position||[];
+        const targetIndex=name=>mesh.morphTargetDictionary?.[name];
+        const target=name=>{const index=targetIndex(name);return index===undefined?null:morphPositions[index]||null;};
+        const longer=target("Legs_Longer"),shorter=target("Legs_Shorter");
+        const forepawTargets=["Forepaw_Width_Wider","Forepaw_Length_Longer","Forepaw_Toes_Spread"].map(target).filter(Boolean);
+        if(!position||!longer||!shorter||!forepawTargets.length)continue;
+        let built=byGeometry.get(geometry);
+        if(!built){
+          const count=position.count,base=position.array,legLong=longer.array,legShort=shorter.array;
+          const pawIndices=new Set();
+          for(const attribute of forepawTargets){const deltas=attribute.array;for(let i=0;i<count;i++){const p=i*3;if(Math.abs(deltas[p])+Math.abs(deltas[p+1])+Math.abs(deltas[p+2])>1e-8)pawIndices.add(i);}}
+          const legIndices=[];
+          for(let i=0;i<count;i++){
+            const p=i*3,frontDepth=base[p+2];
+            const moves=Math.abs(legLong[p])+Math.abs(legLong[p+1])+Math.abs(legLong[p+2])+Math.abs(legShort[p])+Math.abs(legShort[p+1])+Math.abs(legShort[p+2]);
+            if(frontDepth>0.005&&moves>1e-8&&!pawIndices.has(i))legIndices.push(i);
+          }
+          if(!legIndices.length)continue;
+          const minY=Math.min(...legIndices.map(i=>base[i*3+1])),maxY=Math.max(...legIndices.map(i=>base[i*3+1])),span=Math.max(1e-6,maxY-minY);
+          const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+          const stanceIndices=new Set([...legIndices,...pawIndices]);
+          const makeLength=(attribute)=>{const out=new Float32Array(count*3),source=attribute.array;for(const i of legIndices){const p=i*3;out[p]=source[p];out[p+1]=source[p+1];out[p+2]=source[p+2];}return out;};
+          const makeSpacing=amount=>{
+            const out=new Float32Array(count*3);
+            for(const i of stanceIndices){const p=i*3,f=Math.max(0,Math.min(1,(base[p+1]-minY)/span)),weight=1-smooth(.68,.98,f),side=base[p]<0?-1:1;out[p]=side*.035*amount*weight;}
+            return out;
+          };
+          built=[
+            ["Forelegs_Longer",makeLength(longer)],
+            ["Forelegs_Shorter",makeLength(shorter)],
+            ["Forelegs_Stance_Wider",makeSpacing(1)],
+            ["Forelegs_Stance_Narrower",makeSpacing(-1)],
+          ];
+          byGeometry.set(geometry,built);
+        }
+        geometry.morphTargetsRelative=true;
+        const morphNormals=geometry.morphAttributes.normal||[];
+        for(const [name,deltas] of built){
+          let index=morphPositions.findIndex(attribute=>attribute.name===name);
+          if(index<0){
+            index=morphPositions.length;
+            const attribute=new THREE.Float32BufferAttribute(deltas,3);attribute.name=name;morphPositions.push(attribute);
+          }
+          if(geometry.morphAttributes.normal?.length&&morphNormals.length<=index){
+            const warped=new Float32Array(position.array.length);
+            for(let i=0;i<warped.length;i++)warped[i]=position.array[i]+deltas[i];
+            const scratch=new THREE.BufferGeometry();scratch.setAttribute("position",new THREE.Float32BufferAttribute(warped,3));if(geometry.index)scratch.setIndex(geometry.index);scratch.computeVertexNormals();
+            const baseNormals=geometry.attributes.normal?.array,nextNormals=scratch.attributes.normal?.array;
+            const normalDeltas=new Float32Array(position.array.length);
+            if(baseNormals&&nextNormals)for(let i=0;i<normalDeltas.length;i++)normalDeltas[i]=nextNormals[i]-baseNormals[i];
+            morphNormals.push(new THREE.Float32BufferAttribute(normalDeltas,3));scratch.dispose();
+          }
+          mesh.morphTargetDictionary[name]=index;
+          mesh.morphTargetInfluences[index]=0;
+        }
+        geometry.morphAttributes.position=morphPositions;
+        if(morphNormals.length)geometry.morphAttributes.normal=morphNormals;
+      }
+    }
+    function setCoat(name){const colors={white:"#ffffff",tabby:"#ffffff",calico:"#d89a62",siamese:"#d8c2a1",tuxedo:"#aaa49c"};for(const mesh of catMeshes){const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];mats.forEach((m,i)=>{m.map=name==="tabby"?originals.get(mesh)[i]:null;m.color.set(colors[name]);m.needsUpdate=true;});}document.querySelectorAll(".coat-button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.coat===name)));}
+    function resetMorphs(){document.querySelectorAll("input[data-shape]").forEach(input=>{input.value="0";setMorph(input.dataset.shape,0);const out=document.getElementById(input.id+"-value");if(out)out.value="0%";});document.querySelectorAll("input.signed-morph").forEach(input=>{input.value="0";setMorph(input.dataset.positive,0);setMorph(input.dataset.negative,0);document.getElementById(input.id+"-value").value="0%";});document.getElementById("tail-stance").value="0";setMorph("Tail_Relaxed",0);document.getElementById("tail-stance-value").value="Raised · 0%";document.getElementById("face-type").value="neutral";}
+    function saveState(){const ranges={};document.querySelectorAll('input[type="range"]').forEach(input=>ranges[input.id]=input.value);const coat=document.querySelector('.coat-button[aria-pressed="true"]')?.dataset.coat||"tabby";localStorage.setItem(STORAGE_KEY,JSON.stringify({ranges,faceType:document.getElementById("face-type").value,coat}));}
+    function restoreState(){let saved;try{saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");}catch{return;}if(!saved)return;if(saved.ranges?.["torso-wider-2"]!==undefined){saved.ranges["torso-width"]=saved.ranges["torso-wider-2"];delete saved.ranges["torso-wider-2"];}if(saved.faceType)document.getElementById("face-type").value=saved.faceType;for(const input of document.querySelectorAll('input[type="range"]')){if(saved.ranges?.[input.id]!==undefined){input.value=saved.ranges[input.id];input.dispatchEvent(new Event("input",{bubbles:true}));}}document.getElementById("face-type").dispatchEvent(new Event("change",{bubbles:true}));setCoat(saved.coat||"tabby");}
+    async function loadCat(){const url=new URL("../../assets/models/gray_tabby_cat_planner.glb",window.location.href);url.searchParams.set("v","foreleg-thickness-v11");const gltf=await new GLTFLoader().loadAsync(url.href);const cat=gltf.scene;const b0=new THREE.Box3().setFromObject(cat),size=b0.getSize(new THREE.Vector3());cat.scale.setScalar(1.03/size.y);cat.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(cat),center=bounds.getCenter(new THREE.Vector3());cat.position.set(-center.x,-bounds.min.y-.052,-center.z);
+      cat.traverse(obj=>{if(!obj.isMesh)return;obj.castShadow=true;obj.receiveShadow=true;catMeshes.push(obj);const src=Array.isArray(obj.material)?obj.material:[obj.material];originals.set(obj,src.map(m=>m.map));const copies=src.map(m=>m.clone());obj.material=copies.length===1?copies[0]:copies;});
+      installForelegMorphs(catMeshes);scene.add(cat);const count=catMeshes.reduce((n,m)=>n+(m.morphTargetDictionary?Object.keys(m.morphTargetDictionary).length:0),0);status.textContent="1 cat · "+count+" morph targets · rig pending";loadState.hidden=true;setCoat("tabby");restoreState();}
+    document.querySelectorAll("input[data-shape]").forEach(input=>input.addEventListener("input",()=>{const val=Number(input.value),opp=input.dataset.opposite;if(val>0&&opp){const other=document.querySelector('[data-shape="'+opp+'"]');if(other){other.value="0";const out=document.getElementById(other.id+"-value");if(out)out.value="0%";setMorph(opp,0);}}setMorph(input.dataset.shape,val);document.getElementById(input.id+"-value").value=Math.round(val*100)+"%";saveState();}));
+    document.querySelectorAll("input.signed-morph").forEach(input=>input.addEventListener("input",()=>{const val=Number(input.value);setMorph(input.dataset.positive,Math.max(0,val));setMorph(input.dataset.negative,Math.max(0,-val));const pct=Math.round(Math.abs(val)*100);document.getElementById(input.id+"-value").value=val>0?"+"+pct+"%":val<0?"−"+pct+"%":"0%";saveState();}));
+    document.getElementById("tail-stance").addEventListener("input",e=>{const value=Number(e.target.value),pct=Math.round(value*100);setMorph("Tail_Relaxed",value);document.getElementById("tail-stance-value").value=value===0?"Raised · 0%":value===1?"Trailing · 100%":pct+"% trailing";saveState();});
+    document.getElementById("face-type").addEventListener("change",e=>{const v=e.target.value,L=v==="larger"?1:0,S=v==="smaller"?1:0;setMorph("Head_Larger",L);setMorph("Head_Smaller",S);document.getElementById("head-size").value=String(L);document.getElementById("head-size-value").value=Math.round(L*100)+"%";document.getElementById("head-small").value=String(S);document.getElementById("head-small-value").value=Math.round(S*100)+"%";saveState();});
+    document.querySelectorAll(".coat-button").forEach(b=>b.addEventListener("click",()=>{setCoat(b.dataset.coat);saveState();}));
+    document.getElementById("reset-all").addEventListener("click",()=>{resetMorphs();setCoat("tabby");saveState();});
+    window.addEventListener("resize",resize);resize();loadCat().catch(e=>{console.error(e);loadState.innerHTML="<strong>Model did not load</strong><small>Open through a local web server from the repository root.</small>";status.textContent="Model load failed";});
+    function render(){requestAnimationFrame(render);orbit.update();renderer.render(scene,camera);}render();
+  </script>
+</body>
+</html>
