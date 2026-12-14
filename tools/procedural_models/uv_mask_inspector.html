@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CaDS — UV Mask Inspector</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#242723;color:#f5eee0;font:14px system-ui,sans-serif}header{padding:16px 22px;border-bottom:1px solid #50564c}h1{font:600 23px Georgia,serif;margin:0 0 5px}h2{font-size:15px;margin:12px 0}p{line-height:1.5;color:#c8c9bf}main{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 80px)}#view{position:relative;min-height:520px}#view canvas{display:block;width:100%;height:100%;position:absolute;inset:0}aside{padding:16px;background:#30342e;border-left:1px solid #50564c}label{display:flex;align-items:center;gap:9px;margin:9px 0}input[type=color]{width:32px;height:28px;padding:0;border:0}input[type=range],select{width:100%}button,select{background:#e9dfcb;color:#292b25;border:0;border-radius:5px;padding:8px;margin:3px 0}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}#atlas{display:block;width:100%;height:auto;background:#171a17;image-rendering:auto}#status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}#probe{font-variant-numeric:tabular-nums}small{color:#c8c9bf} .buttons{display:flex;gap:5px;flex-wrap:wrap} @media(max-width:750px){main{grid-template-columns:1fr}#view{min-height:55vh}aside{border-left:0;border-top:1px solid #50564c}}
+</style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<body><header><h1>CaDS · UV Mask Inspector</h1><small>Feature candidate · TEXCOORD_6 · review only</small></header>
+<main><section id="view" aria-label="Orbitable cat preview"></section><aside>
+<h2>Feature masks</h2><div id="layers"></div>
+<label>Base colour <input id="base" type="color" value="#b9b5aa"></label>
+<label>Overlay opacity <output id="opacityValue">100%</output></label><input id="opacity" type="range" min="0" max="1" step=".05" value="1">
+<label><input id="flat" type="checkbox"> Flat colour (no lighting)</label>
+<div class="buttons"><button data-camera="front">Front +Z</button><button data-camera="left">Left +X</button><button data-camera="right">Right −X</button><button data-camera="back">Rear −Z</button><button data-camera="top">Top</button><button data-camera="bottom">Belly</button></div>
+<h2>Morph check</h2><select id="morph" disabled><option value="">Select exported morph</option></select><input id="weight" type="range" min="0" max="1" step=".01" value="0" disabled><button id="reset" disabled>Restore authored weights</button>
+<h2>Atlas preview</h2><canvas id="atlas" width="2048" height="2048"></canvas>
+<p id="probe">Click the cat to inspect atlas coordinates and mask coverage.</p>
+<p id="status" role="status">Loading model and masks…</p><label>Local GLB fallback <input id="local" type="file" accept=".glb"></label><small>Only use the matching feature candidate. Local files remain in your browser. Masks are approximate brush guides, not final anatomical selections.</small>
+</aside></main>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id),N=2048;
+const specs=[
+ ['Eyes','gray_tabby_cat_eye_brush_targets.svg','#ff4f70'],
+ ['Inner ears','gray_tabby_cat_inner_ear_brush_targets.svg','#ffd04e'],
+ ['Paws','gray_tabby_cat_paw_region_spatial_mask.svg','#44b8ff']
+];
+const dir='../../assets/models/', maskDir=dir+'gray_tabby_cat_uv_feature_masks/';
+const atlas=$('atlas'),ctx=atlas.getContext('2d'),scratch=document.createElement('canvas');scratch.width=scratch.height=N;
+const sx=scratch.getContext('2d',{willReadFrequently:true});
+const texture=new THREE.CanvasTexture(atlas);texture.flipY=false;texture.colorSpace=THREE.SRGBColorSpace;texture.generateMipmaps=false;texture.minFilter=THREE.NearestFilter;texture.magFilter=THREE.NearestFilter;
+const view=$('view'),scene=new THREE.Scene();scene.background=new THREE.Color('#50594d');
+const camera=new THREE.PerspectiveCamera(36,1,.001,100),renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;view.append(renderer.domElement);
+const orbit=new OrbitControls(camera,renderer.domElement);orbit.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x77756e,2));
+const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,4,3);scene.add(light);
+const lit=new THREE.MeshStandardMaterial({map:texture,roughness:1,side:THREE.DoubleSide});
+const flat=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});
+let model,meshes=[],weights=new Map(),radius=1,loadId=0,maskReady=false;
+const layers=specs.map(([name,file,color],i)=>{
+ const row=document.createElement('label'),toggle=document.createElement('input'),picker=document.createElement('input');
+ toggle.type='checkbox';toggle.checked=true;picker.type='color';picker.value=color;row.append(toggle,picker,document.createTextNode(name));$('layers').append(row);
+ toggle.onchange=picker.oninput=()=>compose();
+ return {name,file,toggle,picker,data:null};
+});
+const image=url=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Cannot load '+url));im.src=url;});
+async function loadMasks(){
+ await Promise.all(layers.map(async l=>{const im=await image(maskDir+l.file);if(im.naturalWidth!==N||im.naturalHeight!==N)throw Error('Unexpected mask dimensions: '+l.name);
+ // The builder writes SVG points as raw (u,v), not (u,1-v).
+ // Canvas rows therefore match glTF v directly when texture.flipY=false.
+ // Use a separate canvas per async continuation (drawing/getImageData are synchronous).
+ sx.clearRect(0,0,N,N);sx.drawImage(im,0,0,N,N);const rgba=sx.getImageData(0,0,N,N).data;
+ l.data=new Uint8Array(N*N);for(let p=0;p<l.data.length;p++)l.data[p]=rgba[p*4];
+ }));
+ maskReady=true;compose();
+}
+function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));}
+function compose(){
+ const a=Number($('opacity').value);$('opacityValue').textContent=Math.round(a*100)+'%';
+ const base=rgb($('base').value),active=layers.filter(l=>l.toggle.checked&&l.data).map(l=>({data:l.data,color:rgb(l.picker.value)}));
+ const out=ctx.createImageData(N,N),d=out.data;
+ for(let p=0;p<N*N;p++){let [r,g,b]=base;for(const l of active){const w=l.data[p]/255*a;if(w){r+=(l.color[0]-r)*w;g+=(l.color[1]-g)*w;b+=(l.color[2]-b)*w;}}const j=p*4;d[j]=r;d[j+1]=g;d[j+2]=b;d[j+3]=255;}
+ ctx.putImageData(out,0,0);texture.needsUpdate=true;
+}
+$('base').oninput=compose;$('opacity').oninput=compose;$('flat').onchange=()=>meshes.forEach(m=>m.material=$('flat').checked?flat:lit);
+function setView(dir){const dirs={front:[0,0,1],left:[1,0,0],right:[-1,0,0],back:[0,0,-1],top:[0,1,.001],bottom:[0,-1,.001]};
+ camera.position.copy(orbit.target).add(new THREE.Vector3(...dirs[dir]).normalize().multiplyScalar(radius*3.5));orbit.update();}
+document.querySelectorAll('[data-camera]').forEach(b=>b.onclick=()=>setView(b.dataset.camera));
+function resize(){const w=view.clientWidth,h=view.clientHeight;if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
+new ResizeObserver(resize).observe(view);resize();renderer.setAnimationLoop(()=>{orbit.update();renderer.render(scene,camera);});
+function dispose(root){root.traverse(o=>{if(o.isMesh)o.geometry.dispose();});}
+async function loadModel(url){
+ const id=++loadId;$('status').textContent='Loading matching GLB…';
+ try{
+ const gltf=await new GLTFLoader().loadAsync(url);if(id!==loadId){dispose(gltf.scene);return;}
+ const candidate=gltf.scene,next=[],nextWeights=new Map(),names=new Set(),channels=new Set();
+ // GLTFLoader r170 maps higher TEXCOORD semantics to lowercase custom names.
+ // Also accept uv6 if a loader version explicitly exposes it. Never fall back to UV0.
+ candidate.traverse(o=>{if(!o.isMesh)return;const g=o.geometry;const attr=g.getAttribute('texcoord_6')||g.getAttribute('uv6')||g.getAttribute('TEXCOORD_6');
+ if(!attr||attr.itemSize!==2||attr.count!==g.getAttribute('position').count)throw Error('Missing/malformed TEXCOORD_6; wrong candidate or loader.');
+ g.setAttribute('uv',attr);channels.add(Object.keys(g.attributes).join(', '));o.material=$('flat').checked?flat:lit;next.push(o);
+ if(o.morphTargetInfluences){nextWeights.set(o,o.morphTargetInfluences.slice());Object.keys(o.morphTargetDictionary||{}).forEach(n=>names.add(n));}
+ });
+ if(!next.length)throw Error('No renderable meshes');
+ const bounds=new THREE.Box3().setFromObject(candidate),size=bounds.getSize(new THREE.Vector3());
+ radius=Math.max(size.x,size.y,size.z)/2;if(!Number.isFinite(radius)||radius<=0)throw Error('Invalid model bounds');
+ if(model){scene.remove(model);dispose(model);}model=candidate;meshes=next;weights=nextWeights;scene.add(model);
+ orbit.target.copy(bounds.getCenter(new THREE.Vector3()));orbit.minDistance=radius*.2;orbit.maxDistance=radius*8;camera.near=radius*.005;camera.far=radius*30;camera.updateProjectionMatrix();setView('front');
+ $('morph').replaceChildren(new Option('Select exported morph',''));for(const n of [...names].sort())$('morph').add(new Option(n,n));$('morph').disabled=!names.size;$('weight').disabled=true;$('reset').disabled=!names.size;
+ let tris=0;for(const m of meshes)tris+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3;
+ $('status').textContent='Loaded '+tris.toLocaleString()+' triangles · '+names.size+' named morphs · TEXCOORD_6 verified present.\n'+(maskReady?'Masks loaded.':'Masks not yet available.')+'\nAttributes: '+[...channels].join('; ');
+ }catch(e){if(id===loadId)$('status').textContent='Model load failed: '+e.message+'\nRun git lfs pull, or select the matching local GLB.'; }
+}
+$('local').onchange=async e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);try{await loadModel(url);}finally{URL.revokeObjectURL(url);}};
+$('morph').onchange=()=>{const n=$('morph').value;const m=meshes.find(o=>o.morphTargetDictionary?.[n]!==undefined);$('weight').disabled=!m;if(m)$('weight').value=m.morphTargetInfluences[m.morphTargetDictionary[n]];};
+$('weight').oninput=()=>{const n=$('morph').value;for(const m of meshes){const i=m.morphTargetDictionary?.[n];if(i!==undefined)m.morphTargetInfluences[i]=Number($('weight').value);}};
+$('reset').onclick=()=>{for(const [m,w] of weights)w.forEach((v,i)=>m.morphTargetInfluences[i]=v);$('morph').onchange();};
+const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let down;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);ray.setFromCamera(pointer,camera);const hit=ray.intersectObjects(meshes,false)[0];if(!hit?.uv)return;const {x:u,y:v}=hit.uv;const col=Math.max(0,Math.min(N-1,Math.floor(u*N))),row=Math.max(0,Math.min(N-1,Math.floor(v*N)));$('probe').textContent='UV '+u.toFixed(4)+', '+v.toFixed(4)+' · pixel '+col+', '+row+' · '+layers.map(l=>l.name+': '+(l.data?Math.round(l.data[row*N+col]/255*100)+'%':'unavailable')).join(' | ');});
+compose();
+try{await loadMasks();await loadModel(dir+'gray_tabby_cat_uv_feature_candidate.glb');}catch(e){$('status').textContent='Mask load failed: '+e.message;await loadModel(dir+'gray_tabby_cat_uv_feature_candidate.glb');}
+</script></body></html>
