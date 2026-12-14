@@ -1,0 +1,9 @@
+island_id,face_count,centroid_x,centroid_y,centroid_z,x_min,x_max,y_min,y_max,z_min,z_max,provisional_region,confidence,locator_color
+0,238,-0.116,-0.211,0.173,-0.141,-0.069,-0.267,-0.131,0.007,0.384,foreleg / forepaw complex,clear,cyan
+27,293,-0.111,-0.01,0.491,-0.172,-0.023,-0.29,0.209,0.401,0.548,upper back / dorsal flank,clear,gold
+43,249,-0.124,-0.347,0.483,-0.182,-0.056,-0.454,-0.245,0.25,0.607,head / cheek side,clear,magenta
+1,167,-0.081,-0.172,0.09,-0.126,-0.027,-0.219,-0.124,0.005,0.288,forepaw / foreleg edge,tentative,lime
+2,202,-0.134,0.046,0.253,-0.18,-0.041,-0.14,0.216,0.089,0.404,lower torso / belly side,tentative,orange
+8,128,-0.005,0.023,0.201,-0.079,0.046,-0.179,0.218,0.185,0.237,underside / belly strip,tentative,violet
+18,257,0.114,-0.194,0.156,0.075,0.141,-0.255,-0.128,0.008,0.384,foreleg on opposite side,clear,blue
+21,291,0.125,-0.032,0.473,0.07,0.179,-0.259,0.204,0.36,0.54,upper back / shoulder on opposite side,clear,mint

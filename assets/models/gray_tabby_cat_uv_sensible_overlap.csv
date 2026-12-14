@@ -1,0 +1,7 @@
+chart,triangles,covered_pixels,overlapped_pixels,overlap_percent_of_covered,max_layers_at_sample
+LEFT SIDE (+X),3120,30426,4215,13.85,5
+RIGHT SIDE (-X),3118,30426,4215,13.85,5
+TOP / BACK (+Y),2894,41560,4416,10.63,3
+BELLY / UNDER (-Y),2434,34778,3364,9.67,3
+FACE / FRONT (+Z),3514,18636,3076,16.51,3
+REAR (-Z),1930,21702,3142,14.48,3

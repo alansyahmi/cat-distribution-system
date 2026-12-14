@@ -1,0 +1,7 @@
+chart,face_count,projection
+LEFT SIDE (+X),3120,"(2, 1)"
+RIGHT SIDE (-X),3118,"(2, 1)"
+TOP / BACK (+Y),2894,"(2, 0)"
+BELLY / UNDER (-Y),2434,"(2, 0)"
+FACE / FRONT (+Z),3514,"(0, 1)"
+REAR (-Z),1930,"(0, 1)"
