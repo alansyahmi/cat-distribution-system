@@ -1,0 +1,78 @@
+{
+	"breed": "Maine Coon",
+	"bodies": [
+		1,
+		2
+	],
+	"fluff_range": [
+		0.8,
+		1.0
+	],
+	"fur_paint_styles": [
+		3
+	],
+	"fur_paint_amt_range": [
+		0.45,
+		0.55
+	],
+	"patterns": [
+		1,
+		2,
+		11
+	],
+	"pattern_cover": 0.0,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0,
+		3
+	],
+	"spotting_range": [
+		0.0,
+		0.55
+	],
+	"points_chance": 0.0,
+	"palettes": [
+		{
+			"name": "Silver Tabby",
+			"base": "cfd4dc",
+			"dark": "282a30",
+			"accent": "7a808c",
+			"nose_pad": "a8686c",
+			"eyes": [
+				"82c868",
+				"e2b242"
+			],
+			"ear_rim_var": 5,
+			"ear_rim_amt": 0.85
+		},
+		{
+			"name": "Brown Tabby",
+			"base": "a87c4c",
+			"dark": "281c14",
+			"accent": "7a5230",
+			"nose_pad": "c87c78",
+			"eyes": [
+				"d8b240",
+				"82c868"
+			],
+			"ear_rim_var": 5,
+			"ear_rim_amt": 0.85
+		},
+		{
+			"name": "Red Tabby",
+			"base": "e48434",
+			"dark": "8c3814",
+			"accent": "dc7424",
+			"nose_pad": "d47c74",
+			"eyes": [
+				"e2a434",
+				"82c868"
+			],
+			"ear_rim_var": 5,
+			"ear_rim_amt": 0.75
+		}
+	]
+}

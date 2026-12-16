@@ -1,0 +1,76 @@
+{
+	"breed": "Siamese",
+	"bodies": [
+		2
+	],
+	"fluff_range": [
+		0.0,
+		0.08
+	],
+	"fur_paint_styles": [
+		1
+	],
+	"fur_paint_amt_range": [
+		0.34,
+		0.44
+	],
+	"patterns": [
+		0,
+		1
+	],
+	"pattern_cover": 0.0,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0
+	],
+	"spotting_range": [
+		0.0,
+		0.0
+	],
+	"points_chance": 1.0,
+	"palettes": [
+		{
+			"name": "Seal",
+			"base": "f2e8da",
+			"dark": "2c201a",
+			"accent": "6e584a",
+			"nose_pad": "2c201a",
+			"eyes": [
+				"3890ff"
+			]
+		},
+		{
+			"name": "Blue",
+			"base": "eeeae4",
+			"dark": "4a5260",
+			"accent": "8c94a2",
+			"nose_pad": "3c404a",
+			"eyes": [
+				"4298ff"
+			]
+		},
+		{
+			"name": "Lilac",
+			"base": "f8f4f2",
+			"dark": "8c7e86",
+			"accent": "b8aeb4",
+			"nose_pad": "b8969e",
+			"eyes": [
+				"58a8ff"
+			]
+		},
+		{
+			"name": "Chocolate",
+			"base": "f6efe4",
+			"dark": "5c3c28",
+			"accent": "8c6850",
+			"nose_pad": "724e44",
+			"eyes": [
+				"4298ff"
+			]
+		}
+	]
+}

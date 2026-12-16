@@ -1,0 +1,69 @@
+{
+	"breed": "Persian",
+	"bodies": [
+		1
+	],
+	"fluff_range": [
+		0.9,
+		1.0
+	],
+	"fur_paint_styles": [
+		3
+	],
+	"fur_paint_amt_range": [
+		0.45,
+		0.55
+	],
+	"patterns": [
+		0,
+		8
+	],
+	"pattern_cover": -0.14,
+	"edge_soft": 0.18,
+	"patch_layers": [
+		0,
+		3
+	],
+	"white_styles": [
+		0
+	],
+	"spotting_range": [
+		0.0,
+		0.0
+	],
+	"points_chance": 0.25,
+	"palettes": [
+		{
+			"name": "White",
+			"base": "faf5ee",
+			"dark": "d6cec4",
+			"accent": "f2e7d8",
+			"nose_pad": "e59b9e",
+			"eyes": [
+				"945926",
+				"4ca8ff"
+			]
+		},
+		{
+			"name": "Chinchilla",
+			"base": "faf8f5",
+			"dark": "545862",
+			"accent": "c8ccd4",
+			"nose_pad": "c87478",
+			"eyes": [
+				"38c288"
+			]
+		},
+		{
+			"name": "Himalayan",
+			"base": "f5ede0",
+			"dark": "36261e",
+			"accent": "7a6252",
+			"nose_pad": "36261e",
+			"eyes": [
+				"449eff"
+			],
+			"points": 1.0
+		}
+	]
+}

@@ -1,0 +1,56 @@
+{
+	"breed": "Toyger",
+	"bodies": [
+		2
+	],
+	"fluff_range": [
+		0.05,
+		0.12
+	],
+	"fur_paint_styles": [
+		1
+	],
+	"fur_paint_amt_range": [
+		0.42,
+		0.52
+	],
+	"patterns": [
+		6
+	],
+	"pattern_cover": 0.01,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0
+	],
+	"spotting_range": [
+		0.0,
+		0.0
+	],
+	"points_chance": 0.0,
+	"palettes": [
+		{
+			"name": "Classic Orange",
+			"base": "df7f28",
+			"dark": "181414",
+			"accent": "c86018",
+			"nose_pad": "a85548",
+			"eyes": [
+				"82c458",
+				"e2b242"
+			]
+		},
+		{
+			"name": "Warm Gold",
+			"base": "eab058",
+			"dark": "241812",
+			"accent": "d48828",
+			"nose_pad": "b86454",
+			"eyes": [
+				"8cd060"
+			]
+		}
+	]
+}

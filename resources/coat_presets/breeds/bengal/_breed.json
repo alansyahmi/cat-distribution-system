@@ -1,0 +1,98 @@
+{
+	"breed": "Bengal",
+	"bodies": [
+		2
+	],
+	"fluff_range": [
+		0.02,
+		0.12
+	],
+	"fur_paint_styles": [
+		1
+	],
+	"fur_paint_amt_range": [
+		0.42,
+		0.52
+	],
+	"patterns": [
+		5,
+		10,
+		3
+	],
+	"pattern_cover": 0.01,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0
+	],
+	"spotting_range": [
+		0.0,
+		0.0
+	],
+	"points_chance": 0.15,
+	"allow_segment_mix": true,
+	"palettes": [
+		{
+			"name": "Brown",
+			"base": "e8c488",
+			"dark": "1c1614",
+			"accent": "c9651e",
+			"nose_pad": "a85548",
+			"eyes": [
+				"92c858",
+				"e2b242"
+			],
+			"belly_lift": 0.6
+		},
+		{
+			"name": "Silver",
+			"base": "e4e6ea",
+			"dark": "1c1d22",
+			"accent": "7a808c",
+			"nose_pad": "8e5a60",
+			"eyes": [
+				"78cc7a",
+				"e2b242"
+			],
+			"belly_lift": 0.5
+		},
+		{
+			"name": "Snow Lynx",
+			"base": "f6efe4",
+			"dark": "6e5a4c",
+			"accent": "d6c2a8",
+			"nose_pad": "c88484",
+			"eyes": [
+				"4ca8ff"
+			],
+			"points": 0.85
+		},
+		{
+			"name": "Charcoal",
+			"base": "747276",
+			"dark": "18181c",
+			"accent": "4a4648",
+			"nose_pad": "383234",
+			"eyes": [
+				"e2b242",
+				"92c858"
+			],
+			"eye_halo_var": 2,
+			"eye_halo_amt": 0.72,
+			"eye_halo_color": "e6e2dc"
+		},
+		{
+			"name": "Blue",
+			"base": "a8b2c2",
+			"dark": "364054",
+			"accent": "728098",
+			"nose_pad": "565e6c",
+			"eyes": [
+				"90c868",
+				"e2b242"
+			]
+		}
+	]
+}

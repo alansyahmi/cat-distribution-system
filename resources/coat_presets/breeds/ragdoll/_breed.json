@@ -1,0 +1,67 @@
+{
+	"breed": "Ragdoll",
+	"bodies": [
+		1
+	],
+	"fluff_range": [
+		0.75,
+		1.0
+	],
+	"fur_paint_styles": [
+		3
+	],
+	"fur_paint_amt_range": [
+		0.4,
+		0.52
+	],
+	"patterns": [
+		0,
+		1
+	],
+	"pattern_cover": 0.0,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		1,
+		2
+	],
+	"spotting_range": [
+		0.45,
+		0.7
+	],
+	"points_chance": 0.25,
+	"palettes": [
+		{
+			"name": "Seal",
+			"base": "6e5c52",
+			"dark": "3e322c",
+			"accent": "8a766a",
+			"nose_pad": "e29a9e",
+			"eyes": [
+				"4ca4ff"
+			]
+		},
+		{
+			"name": "Blue",
+			"base": "8690a0",
+			"dark": "4a5464",
+			"accent": "a2acb8",
+			"nose_pad": "e2a4aa",
+			"eyes": [
+				"4ca4ff"
+			]
+		},
+		{
+			"name": "Lilac",
+			"base": "b8aeb4",
+			"dark": "7c7078",
+			"accent": "cabec4",
+			"nose_pad": "e8acb2",
+			"eyes": [
+				"4ca4ff"
+			]
+		}
+	]
+}

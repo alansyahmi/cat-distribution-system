@@ -1,0 +1,81 @@
+{
+	"breed": "Abyssinian",
+	"bodies": [
+		2
+	],
+	"fluff_range": [
+		0.02,
+		0.1
+	],
+	"fur_paint_styles": [
+		1
+	],
+	"fur_paint_amt_range": [
+		0.4,
+		0.5
+	],
+	"patterns": [
+		8
+	],
+	"pattern_cover": 0.02,
+	"edge_soft": 0.18,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0
+	],
+	"spotting_range": [
+		0.0,
+		0.0
+	],
+	"points_chance": 0.0,
+	"palettes": [
+		{
+			"name": "Ruddy",
+			"base": "c4763a",
+			"dark": "2a1d16",
+			"accent": "d88e4e",
+			"nose_pad": "9e5248",
+			"eyes": [
+				"a8cc44",
+				"d89830"
+			],
+			"dorsal_shade": 0.45
+		},
+		{
+			"name": "Sorrel",
+			"base": "df8a4c",
+			"dark": "7c3416",
+			"accent": "ecaa6c",
+			"nose_pad": "c87464",
+			"eyes": [
+				"98cc48",
+				"e2a434"
+			],
+			"dorsal_shade": 0.38
+		},
+		{
+			"name": "Blue",
+			"base": "8e96a4",
+			"dark": "3a4250",
+			"accent": "c8bea8",
+			"nose_pad": "7c6c74",
+			"eyes": [
+				"a8cc58"
+			],
+			"dorsal_shade": 0.4
+		},
+		{
+			"name": "Fawn",
+			"base": "dfc4a4",
+			"dark": "8c6e58",
+			"accent": "f0dec4",
+			"nose_pad": "c8948e",
+			"eyes": [
+				"b2cc58"
+			],
+			"dorsal_shade": 0.35
+		}
+	]
+}

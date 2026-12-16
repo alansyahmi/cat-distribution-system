@@ -1,0 +1,69 @@
+{
+	"breed": "Sphynx",
+	"bodies": [
+		2
+	],
+	"fluff_range": [
+		0.0,
+		0.0
+	],
+	"fur_paint_styles": [
+		5
+	],
+	"fur_paint_amt_range": [
+		0.65,
+		0.8
+	],
+	"patterns": [
+		0
+	],
+	"pattern_cover": 0.0,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0,
+		3
+	],
+	"spotting_range": [
+		0.0,
+		0.5
+	],
+	"points_chance": 0.35,
+	"palettes": [
+		{
+			"name": "Pink",
+			"base": "dfc2b4",
+			"dark": "9e7d72",
+			"accent": "caa89a",
+			"nose_pad": "b8847e",
+			"eyes": [
+				"92c868",
+				"e2b242"
+			]
+		},
+		{
+			"name": "Seal Point",
+			"base": "e8d8cc",
+			"dark": "42322c",
+			"accent": "927c70",
+			"nose_pad": "42322c",
+			"eyes": [
+				"4ca4ff"
+			],
+			"points": 0.85
+		},
+		{
+			"name": "Blue",
+			"base": "989ca8",
+			"dark": "545864",
+			"accent": "b4b8c2",
+			"nose_pad": "a4787c",
+			"eyes": [
+				"92c868",
+				"4ca4ff"
+			]
+		}
+	]
+}

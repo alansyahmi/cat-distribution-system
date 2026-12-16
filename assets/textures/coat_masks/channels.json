@@ -1,0 +1,38 @@
+{
+  "regions_0": [
+    "mask_eye_L",
+    "mask_eye_R",
+    "mask_inner_ear_L",
+    "mask_inner_ear_R"
+  ],
+  "regions_1": [
+    "mask_nose",
+    "muzzle",
+    "mask_chin",
+    "mask_tail_tip"
+  ],
+  "regions_2": [
+    "mask_chest",
+    "mask_belly",
+    "mask_forepaws",
+    "mask_hindpaws"
+  ],
+  "regions_3": [
+    "mask_fore_pawpads",
+    "mask_hind_pawpads",
+    "mask_muzzle_L",
+    "mask_muzzle_R"
+  ],
+  "regions_4": [
+    "mask_forepaw_L",
+    "mask_forepaw_R",
+    "mask_hindpaw_L",
+    "mask_hindpaw_R"
+  ],
+  "regions_5": [
+    "mask_fore_pawpad_L",
+    "mask_fore_pawpad_R",
+    "mask_hind_pawpad_L",
+    "mask_hind_pawpad_R"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+	"breed": "Devon Rex",
+	"bodies": [
+		2
+	],
+	"fluff_range": [
+		0.0,
+		0.0
+	],
+	"fur_paint_styles": [
+		4
+	],
+	"fur_paint_amt_range": [
+		0.75,
+		0.88
+	],
+	"patterns": [
+		0,
+		1
+	],
+	"pattern_cover": 0.0,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0,
+		3
+	],
+	"white_styles": [
+		0,
+		2,
+		3
+	],
+	"spotting_range": [
+		0.35,
+		0.65
+	],
+	"points_chance": 0.25,
+	"palettes": [
+		{
+			"name": "Chocolate",
+			"base": "7c5842",
+			"dark": "483024",
+			"accent": "9a7056",
+			"nose_pad": "8c5c54",
+			"eyes": [
+				"8cd068",
+				"4ca8ff"
+			]
+		},
+		{
+			"name": "Seal Point",
+			"base": "f0e4d4",
+			"dark": "382820",
+			"accent": "786050",
+			"nose_pad": "382820",
+			"eyes": [
+				"4ca8ff"
+			],
+			"points": 1.0
+		},
+		{
+			"name": "Silver Tabby",
+			"base": "b8bec8",
+			"dark": "2c2e38",
+			"accent": "747a86",
+			"nose_pad": "c87c80",
+			"eyes": [
+				"8cd068"
+			]
+		}
+	]
+}

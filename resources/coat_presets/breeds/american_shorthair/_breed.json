@@ -1,0 +1,70 @@
+{
+	"breed": "American Shorthair",
+	"bodies": [
+		1
+	],
+	"fluff_range": [
+		0.15,
+		0.35
+	],
+	"fur_paint_styles": [
+		1,
+		2
+	],
+	"fur_paint_amt_range": [
+		0.42,
+		0.52
+	],
+	"patterns": [
+		2,
+		7,
+		9
+	],
+	"pattern_cover": 0.0,
+	"edge_soft": 0.16,
+	"patch_layers": [
+		0
+	],
+	"white_styles": [
+		0
+	],
+	"spotting_range": [
+		0.0,
+		0.45
+	],
+	"points_chance": 0.0,
+	"palettes": [
+		{
+			"name": "Silver Tabby",
+			"base": "b8bec9",
+			"dark": "23242b",
+			"accent": "6a7180",
+			"nose_pad": "a85c60",
+			"eyes": [
+				"90cf78",
+				"e2b242"
+			]
+		},
+		{
+			"name": "Brown Tabby",
+			"base": "c49a68",
+			"dark": "2e1e14",
+			"accent": "8c5c34",
+			"nose_pad": "a85e54",
+			"eyes": [
+				"c8b038",
+				"90cf78"
+			]
+		},
+		{
+			"name": "Red Tabby",
+			"base": "e6893c",
+			"dark": "8c3814",
+			"accent": "dc7728",
+			"nose_pad": "b56668",
+			"eyes": [
+				"e2a434"
+			]
+		}
+	]
+}
